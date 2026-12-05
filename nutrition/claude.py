@@ -1,7 +1,8 @@
 """Wspólny klient Claude API dla generatora przepisów i szukacza „na mieście”.
 
 Klucz: zmienna ANTHROPIC_API_KEY (na serwerze z /etc/biegam.env, ładowanego
-przez systemd). Bez klucza obie funkcje są wyłączone, a reszta modułu działa.
+przez systemd). Bez klucza albo bez pakietu anthropic obie funkcje są
+wyłączone, a reszta aplikacji działa.
 
 Dzienny limit wywołań na użytkownika chroni przed przypadkowym klikaniem
 (każde wywołanie kosztuje).
@@ -12,7 +13,10 @@ import threading
 from datetime import date
 from functools import lru_cache
 
-import anthropic
+try:                       # bez pakietu aplikacja działa, tylko funkcje Claude są ukryte
+    import anthropic
+except ImportError:
+    anthropic = None
 
 import store
 
@@ -27,11 +31,11 @@ _lock = threading.Lock()
 
 
 def enabled() -> bool:
-    return bool(os.environ.get("ANTHROPIC_API_KEY"))
+    return anthropic is not None and bool(os.environ.get("ANTHROPIC_API_KEY"))
 
 
 @lru_cache
-def client() -> anthropic.Anthropic:
+def client():
     return anthropic.Anthropic(timeout=TIMEOUT_S, max_retries=1)
 
 
@@ -46,6 +50,8 @@ def _count_call(email: str, today: date) -> None:
 
 def call(email: str, count: bool = True, **kwargs):
     """Jedno wywołanie Messages API (beta: fallback po odmowie). Błędy jako ValueError z polskim opisem."""
+    if anthropic is None:
+        raise ValueError("Brak pakietu anthropic na serwerze (pip install -r requirements.txt) – ta funkcja jest wyłączona.")
     if not enabled():
         raise ValueError("Brak klucza Claude API (ANTHROPIC_API_KEY) – ta funkcja jest wyłączona.")
     if count:                                       # wznowienie po pause_turn to to samo zapytanie

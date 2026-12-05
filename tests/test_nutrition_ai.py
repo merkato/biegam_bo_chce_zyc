@@ -84,6 +84,14 @@ def test_ai_disabled_without_key(client, session, monkeypatch):
     assert r.status_code == 422 and "ANTHROPIC_API_KEY" in r.json()["detail"]
 
 
+def test_ai_disabled_without_package(client, session, monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
+    monkeypatch.setattr(claude, "anthropic", None)
+    assert client.post("/api/nutrition/state", headers=session, json={}).json()["ai"] is False
+    r = client.post("/api/nutrition/lookup", headers=session, json={"query": "kebab"})
+    assert r.status_code == 422 and "pakietu" in r.json()["detail"]
+
+
 def test_propose_accept_and_plan_uses_recipe(client, session, fake_claude):
     assert client.post("/api/nutrition/prefs", headers=session, json={
         "dislike_traits": {"grzyby": "nie"}, "general_notes": "lubię kminek"}).status_code == 200
