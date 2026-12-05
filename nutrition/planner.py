@@ -1,9 +1,14 @@
-"""Plan pudełek na 3–4 dni: wybór przepisów, porcje, garnek, lista zakupów, kontrola dnia.
+"""Plan pudełek na 3–4 dni: garnki, rozkład dań na dni, zamrażarka, lista zakupów.
 
-Zasada batch cookingu: każdy posiłek to JEDEN garnek na cały plan, a dni różnią
-się udziałem w garnku (pudełko na dzień treningowy jest większe). Nie liczymy
-wagi po ugotowaniu z tabel (woda w kaszy, odparowanie) – karta mówi „zważ garnek
-bez naczynia, pudełko = waga × udział”, a UI liczy to z jednej liczby.
+Zasady batch cookingu:
+- każde danie to JEDEN garnek, a pudełka różnią się udziałem w garnku (pudełko
+  na dzień treningowy jest większe); karta mówi „zważ garnek bez naczynia,
+  pudełko = waga × udział”, UI liczy to z jednej liczby,
+- dwa śniadania na zmianę, 1–3 dania obiadowe (obiady i kolacje to jedna pula),
+- z każdego garnka obiadowego połowa porcji idzie od razu do zamrażarki, a kolejne
+  plany biorą porcje z zamrażarki – dzięki temu to samo danie nie wraca dzień po dniu,
+- porcja z zamrażarki ma stałe kcal (pudełko dnia bazowego), a świeże pudełka
+  dnia domykają cel kcal.
 
 Wszystko tu to czyste funkcje (bez bazy), wynik jest słownikiem gotowym do JSON.
 """
@@ -16,6 +21,7 @@ from .prefs import Choice
 from .schema import MEAL_LABELS
 
 DAY_TYPES = ("base", "training")
+PLAN_VERSION = 2          # plany z wersją 1 (jedno danie na posiłek) pomijamy
 FREEZER_DAYS = 90
 MAX_DAILY_CUT = 0.10      # nadwyżkę „na mieście” rozkładamy najwyżej po 10% celu dziennie
 PANTRY = {"Przyprawy i tłuszcze"}
@@ -43,12 +49,137 @@ def default_day_types(activities: list[dict], start: date, days: int, threshold:
             for i in range(days)]
 
 
-def candidates(choices: list[Choice], meal: str, days: int, last_used: dict[str, str]) -> list[Choice]:
-    """Dostępne przepisy na posiłek: najpierw te, które wytrzymają plan (lodówka albo
-    zamrażarka), w kolejności od najdawniej jedzonego."""
-    ok = [c for c in choices if c.available and c.recipe.meal == meal]
-    fits = lambda c: c.recipe.fridge_days >= days or c.recipe.freezable
-    return sorted(ok, key=lambda c: (not fits(c), last_used.get(c.id, ""), c.id))
+def _fits(c: Choice, days: int) -> bool:
+    return c.recipe.fridge_days >= days or c.recipe.freezable
+
+
+def pick_breakfasts(choices: list[Choice], days: int, last_used: dict[str, str]) -> list[Choice]:
+    """Dwa śniadania na zmianę (najdawniej jedzone); jedno, jeśli tylko jedno jest dostępne."""
+    ok = [c for c in choices if c.available and c.recipe.meal == "breakfast"]
+    ok.sort(key=lambda c: (last_used.get(c.id, ""), c.id))
+    return ok[:2]
+
+
+def pick_mains(choices: list[Choice], k: int, days: int, last_used: dict[str, str],
+               exclude: set[str] = frozenset()) -> list[Choice]:
+    """k dań obiadowych (obiady i kolacje to jedna pula): najdawniej jedzone, bez tych,
+    które i tak są w tym planie z zamrażarki; przy k ≥ 2 co najmniej jedno z każdego rodzaju."""
+    ok = [c for c in choices if c.available and c.recipe.meal != "breakfast" and c.id not in exclude]
+    ok.sort(key=lambda c: (not _fits(c, days), last_used.get(c.id, ""), c.id))
+    out = []
+    for c in ok:
+        if len(out) >= k:
+            break
+        kinds = {x.recipe.meal for x in out}
+        rest = k - len(out)
+        if rest == 1 and len(kinds) == 1 and c.recipe.meal in kinds and any(
+                x.recipe.meal not in kinds for x in ok if x not in out):
+            continue                      # ostatnie miejsce: weź inny rodzaj, jeśli jest
+        out.append(c)
+    return out
+
+
+def default_main_pots(stock: int) -> int:
+    """Pusta zamrażarka -> 3 dania (rozruch), potem 2."""
+    return 3 if stock < 2 else 2
+
+
+def default_freeze(stock: int, days: int) -> str:
+    """Połowa garnka do zamrażarki, dopóki zapas jest mniejszy niż porcje na cały plan."""
+    return "half" if stock < 2 * days else "none"
+
+
+def choose_freezer(stock: list[dict], days: int, pots: int, exclude: set[str]) -> list[dict]:
+    """Porcje z zamrażarki do planu: tyle, żeby każdy garnek miał ≥ 2 świeże porcje;
+    najpierw najstarsze i różne dania."""
+    want = max(0, 2 * days - 2 * pots)
+    pool = sorted((x for x in stock if x["recipe_id"] not in exclude), key=lambda x: (x["eat_by"], x["id"]))
+    out, seen = [], set()
+    for distinct in (True, False):
+        for x in pool:
+            if len(out) >= want:
+                return out
+            if x in out or (distinct and x["recipe_id"] in seen):
+                continue
+            out.append(x)
+            seen.add(x["recipe_id"])
+    return out
+
+
+# --- rozkład dań na dni --------------------------------------------------------
+
+SLOT_ORDER = ("breakfast", "lunch", "dinner")
+
+
+def schedule(n_days: int, items: list[dict]) -> list[dict[str, str]]:
+    """Przydział źródeł (garnki, porcje z zamrażarki) do slotów dni.
+
+    items: {key, recipe_id, meal (rodzaj przepisu), main (bool), count, max_day (None = bez
+    limitu), fresh (garnek gotowany teraz)}. Twarde: to samo danie nie dwa razy w dniu,
+    garnek bez mrożenia nie po terminie lodówkowym. Kary: to samo danie dzień po dniu,
+    obiad w slocie kolacji (i odwrotnie), świeże pudełko mrożone od razu, świeże później
+    niż porcje z zamrażarki. Zwraca [{slot: key}] na każdy dzień.
+    """
+    slots = [(d, m) for d in range(n_days) for m in SLOT_ORDER]
+    by_key = {it["key"]: it for it in items}
+    left = {it["key"]: it["count"] for it in items}
+    if sum(left.values()) != len(slots):
+        raise ValueError("Liczba porcji nie zgadza się z liczbą posiłków w planie.")
+    best = {"cost": math.inf, "plan": None}
+    cur: list[str] = []
+
+    def cost_of(i: int, key: str) -> float | None:
+        d, m = slots[i]
+        it = by_key[key]
+        if (m == "breakfast") == it["main"]:
+            return None
+        today = [cur[j] for j in range(len(cur)) if slots[j][0] == d]
+        if any(by_key[k]["recipe_id"] == it["recipe_id"] for k in today):
+            return None
+        c = 0.0
+        if it["fresh"] and it["max_day"] is not None and d > it["max_day"]:
+            if not it.get("freezable"):
+                return None
+            c += 3                                       # trzeba zamrozić od razu po ugotowaniu
+        same = lambda dd: any(by_key[cur[j]]["recipe_id"] == it["recipe_id"]
+                              for j in range(len(cur)) if slots[j][0] == dd)
+        if same(d - 1):
+            c += 10 + (30 if same(d - 2) else 0)        # trzeci dzień z rzędu – prawie zakazane
+        if it["main"] and it["meal"] != m:
+            c += 1
+        c += 0.2 * d if it["fresh"] else 0.2 * (n_days - 1 - d)
+        return c
+
+    def dfs(i: int, acc: float):
+        if acc >= best["cost"]:
+            return
+        if i == len(slots):
+            best["cost"], best["plan"] = acc, list(cur)
+            return
+        tried = set()
+        for key in left:
+            if not left[key]:
+                continue
+            sig = (by_key[key]["recipe_id"], by_key[key]["fresh"], by_key[key]["max_day"])
+            if sig in tried and not by_key[key]["fresh"]:
+                continue                                 # identyczne porcje z zamrażarki – jedna gałąź
+            c = cost_of(i, key)
+            if c is None:
+                continue
+            tried.add(sig)
+            left[key] -= 1
+            cur.append(key)
+            dfs(i + 1, acc + c)
+            cur.pop()
+            left[key] += 1
+
+    dfs(0, 0.0)
+    if best["plan"] is None:
+        raise ValueError("Nie da się rozłożyć dań bez powtórek w jednym dniu – dodaj danie albo skróć plan.")
+    out = [{} for _ in range(n_days)]
+    for (d, m), key in zip(slots, best["plan"]):
+        out[d][m] = key
+    return out
 
 
 # --- liczenie ----------------------------------------------------------------
@@ -108,43 +239,86 @@ def _hint(kind: str, missing: float) -> str:
     return " albo ".join(parts)
 
 
-def build_plan(start: date, day_types: list[str], targets: dict[str, int], meals: dict[str, Choice],
-               weight_kg: float | None, floor_kcal: int, adjust: list[int] | None = None,
-               extra_portions: dict[str, int] | None = None) -> dict:
+def _split(n: int, k: int) -> list[int]:
+    return [n // k + (1 if i < n % k else 0) for i in range(k)]
+
+
+def build_plan(start: date, day_types: list[str], targets: dict[str, int], breakfasts: list[Choice],
+               mains: list[Choice], weight_kg: float | None, floor_kcal: int, freezer: list[dict] | None = None,
+               adjust: list[int] | None = None, freeze: str = "half") -> dict:
     """Plan na len(day_types) dni od `start` (dzień gotowania = start).
 
-    targets: {"base": kcal, "training": kcal}; adjust: korekta kcal na dzień
-    (np. −150 za nadwyżkę „na mieście”, nigdy poniżej floor_kcal);
-    extra_portions: {posiłek: ile porcji dodatkowo do zamrażarki}.
+    breakfasts: 1–2 garnki śniadaniowe (na zmianę); mains: 1–3 garnki obiadowe (obiady
+    i kolacje); freezer: porcje z zamrażarki wzięte do planu ({id, recipe_id, name, meal,
+    kcal, per_kcal, eat_by}); freeze: "half" – z każdego garnka obiadowego tyle samo
+    porcji do zamrażarki, ile jemy teraz, "none" – nic.
+    targets: {"base": kcal, "training": kcal}; adjust: korekta kcal na dzień (nigdy
+    poniżej floor_kcal).
     """
     cfg, foods = catalog.config(), catalog.foods()
-    n_days = len(day_types)
-    if n_days not in (3, 4) or any(t not in DAY_TYPES for t in day_types):
+    n = len(day_types)
+    freezer = list(freezer or [])
+    if n not in (3, 4) or any(t not in DAY_TYPES for t in day_types):
         raise ValueError("Plan ma 3 albo 4 dni, każdy typu base/training.")
-    if set(meals) != set(MEAL_LABELS):
-        raise ValueError("Potrzebny przepis na każdy posiłek.")
-    adjust = adjust or [0] * n_days
-    extra_portions = extra_portions or {}
+    if not 1 <= len(breakfasts) <= 2 or not 1 <= len(mains) <= 3:
+        raise ValueError("Potrzebne 1–2 śniadania i 1–3 dania obiadowe.")
+    if freeze not in ("half", "none"):
+        raise ValueError("Zamrażanie: half albo none.")
+    if len({c.id for c in mains}) != len(mains) or len({c.id for c in breakfasts}) != len(breakfasts):
+        raise ValueError("Każde danie tylko raz.")
+    fresh_main = 2 * n - len(freezer)
+    if fresh_main < len(mains):
+        raise ValueError("Za dużo porcji z zamrażarki na tyle dań.")
+    adjust = adjust or [0] * n
     warnings: list[str] = []
 
-    per_kcal = {m: catalog.nutrition(c.ingredients).scaled(1 / catalog.nutrition(c.ingredients).kcal)
-                for m, c in meals.items()}
+    # --- źródła porcji
+    items, pots = [], {}
+    for i, (c, cnt) in enumerate(zip(breakfasts, _split(n, len(breakfasts)))):
+        pots[f"b{i + 1}"] = c
+        items.append({"key": f"b{i + 1}", "recipe_id": c.id, "meal": "breakfast", "main": False, "count": cnt,
+                      "max_day": c.recipe.fridge_days - 1, "freezable": c.recipe.freezable, "fresh": True})
+    for i, (c, cnt) in enumerate(zip(mains, _split(fresh_main, len(mains)))):
+        pots[f"m{i + 1}"] = c
+        items.append({"key": f"m{i + 1}", "recipe_id": c.id, "meal": c.recipe.meal, "main": True, "count": cnt,
+                      "max_day": c.recipe.fridge_days - 1, "freezable": c.recipe.freezable, "fresh": True})
+    for x in freezer:
+        items.append({"key": f"f{x['id']}", "recipe_id": x["recipe_id"], "meal": x["meal"], "main": True,
+                      "count": 1, "max_day": None, "fresh": False})
+    plan_slots = schedule(n, items)
+    frz = {f"f{x['id']}": x for x in freezer}
 
-    # --- dni: cel kcal -> kcal pudełek -> wartości dnia
-    days, box_kcal = [], {m: [] for m in meals}
+    per_kcal = {k: catalog.nutrition(c.ingredients).scaled(1 / catalog.nutrition(c.ingredients).kcal)
+                for k, c in pots.items()}
+    for k, x in frz.items():
+        per_kcal[k] = catalog.Nutrition(**x["per_kcal"])
+
+    # --- dni: porcje z zamrażarki mają stałe kcal, świeże pudełka domykają cel dnia
+    days, pot_boxes = [], {k: [] for k in pots}
     for i, t in enumerate(day_types):
-        d = start + timedelta(days=i)
         kcal = max(floor_kcal, targets[t] + adjust[i])
-        total = catalog.ZERO
-        boxes = {}
-        for m, c in meals.items():
-            k = kcal * cfg.meals[m]
-            box_kcal[m].append(k)
-            total = total + per_kcal[m].scaled(k)
-            boxes[m] = {"kcal": round(k), "frozen": i >= c.recipe.fridge_days}
+        frozen_kcal = sum(frz[k]["kcal"] for k in plan_slots[i].values() if k in frz)
+        fresh = [m for m, k in plan_slots[i].items() if k in pots]
+        w = sum(cfg.meals[m] for m in fresh)
+        rest = max(kcal - frozen_kcal, 0.5 * kcal * w)
+        boxes, total = {}, catalog.ZERO
+        for m in SLOT_ORDER:
+            key = plan_slots[i][m]
+            if key in frz:
+                x = frz[key]
+                k = x["kcal"]
+                boxes[m] = {"kcal": round(k), "source": "freezer", "freezer_id": x["id"], "recipe_id": x["recipe_id"],
+                            "name": x["name"], "frozen_on": x.get("frozen_on")}
+            else:
+                c = pots[key]
+                k = rest * cfg.meals[m] / w
+                pot_boxes[key].append(k)
+                boxes[m] = {"kcal": round(k), "source": "pot", "pot": key, "recipe_id": c.id, "name": c.recipe.name,
+                            "frozen": i > c.recipe.fridge_days - 1}
+            total = total + per_kcal[key].scaled(k)
         day_warn = []
         if total.sodium_mg > cfg.limits.sodium_max_mg:
-            day_warn.append(f"Sód {total.sodium_mg:.0f} mg > {cfg.limits.sodium_max_mg:.0f} mg – nie dosalaj, wybierz inny obiad.")
+            day_warn.append(f"Sód {total.sodium_mg:.0f} mg > {cfg.limits.sodium_max_mg:.0f} mg – nie dosalaj.")
         if total.potassium_mg < cfg.limits.potassium_min_mg:
             day_warn.append(f"Potas {total.potassium_mg:.0f} mg < {cfg.limits.potassium_min_mg:.0f} mg – "
                             f"dorzuć {_hint('potassium', cfg.limits.potassium_min_mg - total.potassium_mg)}.")
@@ -152,20 +326,23 @@ def build_plan(start: date, day_types: list[str], targets: dict[str, int], meals
             need = weight_kg * cfg.macros.protein_g_per_kg
             if total.protein < 0.9 * need:
                 day_warn.append(f"Białko {total.protein:.0f} g < {need:.0f} g – dorzuć {_hint('protein', need - total.protein)}.")
-        days.append({"date": d.isoformat(), "type": t, "kcal": round(kcal), "adjust": adjust[i],
-                     "boxes": boxes, "totals": _nutr_dict(total), "warnings": day_warn})
+        days.append({"date": (start + timedelta(days=i)).isoformat(), "type": t, "kcal": round(kcal),
+                     "adjust": adjust[i], "boxes": boxes, "totals": _nutr_dict(total), "warnings": day_warn})
 
-    # --- garnki: suma pudełek (+ porcje do zamrażarki), udział każdego pudełka
-    recipes, shopping_g = {}, {}
-    for m, c in meals.items():
+    # --- garnki: świeże pudełka + porcje do zamrażarki (standardowa porcja dnia bazowego)
+    out_pots, shopping_g, to_freeze = [], {}, []
+    eat_by = (start + timedelta(days=FREEZER_DAYS)).isoformat()
+    for key, c in pots.items():
         r = c.recipe
-        portions = box_kcal[m]
-        extra = max(0, int(extra_portions.get(m, 0)))
-        if extra and not r.freezable:
-            warnings.append(f"{r.name}: nie nadaje się do mrożenia – pomijam dodatkowe porcje.")
-            extra = 0
-        avg = sum(portions) / len(portions)
-        pot_kcal = sum(portions) + extra * avg
+        boxes = pot_boxes[key]
+        n_freeze = 0
+        if key.startswith("m") and freeze == "half":
+            if r.freezable:
+                n_freeze = len(boxes)
+            else:
+                warnings.append(f"{r.name}: nie nadaje się do mrożenia – gotuję tylko na ten plan.")
+        portion = round(targets["base"] * cfg.meals[r.meal])
+        pot_kcal = sum(boxes) + n_freeze * portion
         k = pot_kcal / catalog.nutrition(c.ingredients).kcal
         ingredients = []
         for fid, g in c.ingredients.items():
@@ -174,19 +351,23 @@ def build_plan(start: date, day_types: list[str], targets: dict[str, int], meals
             f = foods[fid]
             ingredients.append({"id": fid, "name": f.name, "g": grams, "pieces": _pieces(grams, f.piece_g, f.piece_name),
                                 "note": f.note})
-        for i, day in enumerate(days):
-            day["boxes"][m]["share"] = round(100 * portions[i] / pot_kcal, 1)
-        if n_days > r.fridge_days and not r.freezable:
-            warnings.append(f"{r.name}: wytrzymuje {r.fridge_days} dni, a plan ma {n_days} – wybierz inny przepis.")
-        recipes[m] = {
-            "id": c.id, "name": r.name, "meal_label": MEAL_LABELS[m], "swaps": [[foods[a].name, foods[b].name] for a, b in c.swaps],
+        for d in days:
+            for b in d["boxes"].values():
+                if b.get("pot") == key:
+                    b["share"] = round(100 * b["kcal"] / pot_kcal, 1)
+        pk = per_kcal[key]
+        for _ in range(n_freeze):
+            to_freeze.append({"recipe_id": c.id, "name": r.name, "meal": r.meal, "kcal": portion,
+                              "per_kcal": {f: getattr(pk, f) for f in catalog.NUTRIENTS}, "eat_by": eat_by})
+        out_pots.append({
+            "key": key, "id": c.id, "name": r.name, "kind": "breakfast" if key.startswith("b") else "main",
+            "meal_label": MEAL_LABELS[r.meal], "swaps": [[foods[a].name, foods[b].name] for a, b in c.swaps],
             "note": c.note, "ingredients": ingredients, "steps": list(r.steps), "microwave_tip": r.microwave_tip,
             "freezer_tip": r.freezer_tip, "fridge_days": r.fridge_days, "freezable": r.freezable,
-            "pot_kcal": round(pot_kcal), "extra_portions": extra,
-            "extra_share": round(100 * avg / pot_kcal, 1) if extra else None,
-            "eat_by": (start + timedelta(days=FREEZER_DAYS)).isoformat() if extra else None,
-            "per_1000": _nutr_dict(per_kcal[m].scaled(1000)),
-        }
+            "pot_kcal": round(pot_kcal), "boxes": len(boxes), "freeze_n": n_freeze, "freeze_kcal": portion if n_freeze else None,
+            "freeze_share": round(100 * portion / pot_kcal, 1) if n_freeze else None, "eat_by": eat_by if n_freeze else None,
+            "per_1000": _nutr_dict(pk.scaled(1000)),
+        })
 
     # --- lista zakupów wg działów sklepu
     order = ["Warzywa i owoce", "Mięso i nabiał", "Suche i sypkie", "Przyprawy i tłuszcze"]
@@ -197,11 +378,12 @@ def build_plan(start: date, day_types: list[str], targets: dict[str, int], meals
         shop[f.category].append({"id": fid, "name": f.name, "g": g, "buy": txt,
                                  "leftover_g": left if f.package_g and left >= 0.15 * f.package_g else 0,
                                  "note": f.note})
-    for items in shop.values():
-        items.sort(key=lambda x: x["name"])
+    for items_ in shop.values():
+        items_.sort(key=lambda x: x["name"])
 
     return {
-        "start": start.isoformat(), "days": days, "recipes": recipes,
+        "v": PLAN_VERSION, "start": start.isoformat(), "days": days, "pots": out_pots,
+        "freezer_used": [x["id"] for x in freezer], "to_freeze": to_freeze,
         "shopping": [{"category": c, "items": shop[c]} for c in order if shop[c]],
         "warnings": warnings, "weight_kg": weight_kg,
     }

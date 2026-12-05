@@ -127,8 +127,7 @@ kliknięcie, żadnych formularzy do wypełniania.
    wypadają z wyboru, albo dostają tylko dni 1–3, a dzień 4 bierze inny
    przepis (do decyzji przy implementacji, domyślnie pierwsze). Opcjonalnie
    „ugotuj +2 porcje do zamrażarki”: dochodzą do listy zakupów i karty
-   gotowania z datą „zjeść do” (3 miesiące). Aplikacja **nie prowadzi
-   stanu zamrażarki**, tylko drukuje etykietę na pudełko.
+   gotowania z datą „zjeść do” (3 miesiące). (Zastąpione przez rotację i listę zamrażarki – niżej.)
 5. **Walidacja dnia:** suma Na i K oraz białko vs cel. Przekroczenie sodu i
    niedobór potasu dają **ostrzeżenie z podpowiedzią** (np. „dorzuć banana i
    kefir = +600 mg K”), a nie blokadę.
@@ -141,6 +140,32 @@ kliknięcie, żadnych formularzy do wypełniania.
    - opcjonalnie: etykiety na pudełka do zamrażarki (nazwa, porcja, „zjeść do”).
 7. **Historia:** zapisuję wygenerowane plany (do rotacji i późniejszej
    kalibracji).
+
+### Rotacja dań i zamrażarka (po uwagach z grudnia 2026)
+
+„Trzy dni chili z rzędu” odpada. Zamiast jednego obiadu i jednej kolacji
+na cały plan:
+
+- **Śniadania:** dwa garnki na zmianę (np. jaglanka / owsianka).
+- **Obiad i kolacja to jedna pula** 1–3 dań. Układacz rozkłada pudełka tak,
+  żeby to samo danie nie było dwa razy w jednym dniu ani (o ile się da)
+  dzień po dniu. Trzeci dzień z rzędu jest prawie wykluczony.
+- **Pierwszy plan (pusta zamrażarka):** domyślnie 3 dania, a z każdego
+  garnka połowa idzie do zamrażarki. Każdy garnek jest więc większy, ale
+  na bieżący plan przypada z niego mniej pudełek.
+- **Kolejne plany:** domyślnie 2 dania, a resztę slotów uzupełniają porcje
+  z zamrażarki, najpierw najstarsze i różne. Porcje z zamrażarki mają stałe
+  kcal, a świeże pudełka domykają cel dnia. Gdy zapas wystarcza na cały
+  plan, nic nowego się nie mrozi.
+- **Zamrażarka jest listą automatyczną, nie inwentaryzacją:** porcje
+  dopisują się same z planu (z datą „zjeść do” = +90 dni), a plan, który
+  je bierze, rezerwuje je na konkretny dzień. Ręcznie są tylko „wyjęte”
+  i „wyrzucone”. Zjedzona porcja (dzień minął) znika sama, a „na mieście”
+  w miejsce porcji z zamrażarki oddaje ją z powrotem.
+- Ponowne ułożenie planu od tego samego dnia cofa jego rezerwacje i
+  porcje do zamrożenia, więc nic się nie dubluje.
+- Format planu ma wersję 2. Plany zapisane wcześniej są pomijane, więc po
+  wdrożeniu trzeba raz ułożyć plan od nowa.
 
 ### Zjedzone i „na mieście”
 

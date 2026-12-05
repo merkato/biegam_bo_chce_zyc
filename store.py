@@ -73,6 +73,19 @@ CREATE TABLE IF NOT EXISTS nutrition_log (
     created_at  REAL NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ix_nutrition_log ON nutrition_log(email, date);
+CREATE TABLE IF NOT EXISTS freezer (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    email          TEXT NOT NULL,
+    recipe_id      TEXT NOT NULL,
+    frozen_on      TEXT NOT NULL,        -- dzień gotowania planu, z którego jest porcja
+    eat_by         TEXT NOT NULL,
+    source_plan    TEXT NOT NULL,
+    status         TEXT NOT NULL,        -- in / reserved (wzięta do planu) / gone (wyjęta, wyrzucona)
+    reserved_plan  TEXT,
+    reserved_day   TEXT,
+    data           TEXT NOT NULL         -- JSON: name, meal, kcal, per_kcal, gone_reason
+);
+CREATE INDEX IF NOT EXISTS ix_freezer ON freezer(email, status);
 CREATE TABLE IF NOT EXISTS meta (
     scope  TEXT NOT NULL,                -- e-mail albo '*' dla całej aplikacji
     key    TEXT NOT NULL,
@@ -357,3 +370,56 @@ def load_log(email: str, start: str, end: str) -> list[dict]:
         rows = db.execute("SELECT id, date, meal, source, data FROM nutrition_log "
                           "WHERE email=? AND date BETWEEN ? AND ? ORDER BY date, id", (email, start, end)).fetchall()
     return [{**dict(r), "data": json.loads(r["data"])} for r in rows]
+
+
+# --- zamrażarka ------------------------------------------------------------
+
+def _freezer_row(r) -> dict:
+    return {**json.loads(r["data"]), "id": r["id"], "recipe_id": r["recipe_id"], "frozen_on": r["frozen_on"],
+            "eat_by": r["eat_by"], "source_plan": r["source_plan"], "status": r["status"],
+            "reserved_plan": r["reserved_plan"], "reserved_day": r["reserved_day"]}
+
+
+def load_freezer(email: str, statuses: tuple[str, ...] = ("in", "reserved")) -> list[dict]:
+    with connect() as db:
+        rows = db.execute(f"SELECT * FROM freezer WHERE email=? AND status IN ({','.join('?' * len(statuses))}) "
+                          "ORDER BY eat_by, id", (email, *statuses)).fetchall()
+    return [_freezer_row(r) for r in rows]
+
+
+def add_freezer(email: str, portions: list[dict], frozen_on: str, source_plan: str) -> None:
+    with connect() as db:
+        db.executemany(
+            "INSERT INTO freezer(email, recipe_id, frozen_on, eat_by, source_plan, status, data) VALUES (?, ?, ?, ?, ?, 'in', ?)",
+            [(email, x["recipe_id"], frozen_on, x["eat_by"], source_plan,
+              json.dumps({k: x[k] for k in ("name", "meal", "kcal", "per_kcal")})) for x in portions])
+
+
+def reset_plan_freezer(email: str, plan: str) -> None:
+    """Przed ponownym ułożeniem planu: oddaj jego rezerwacje i usuń porcje, które miał dopiero zamrozić."""
+    with connect() as db:
+        db.execute("UPDATE freezer SET status='in', reserved_plan=NULL, reserved_day=NULL "
+                   "WHERE email=? AND status='reserved' AND reserved_plan=?", (email, plan))
+        db.execute("DELETE FROM freezer WHERE email=? AND source_plan=? AND status='in'", (email, plan))
+
+
+def reserve_freezer(email: str, portion_id: int, plan: str, day: str) -> None:
+    with connect() as db:
+        db.execute("UPDATE freezer SET status='reserved', reserved_plan=?, reserved_day=? WHERE email=? AND id=?",
+                   (plan, day, email, portion_id))
+
+
+def release_freezer(email: str, portion_id: int) -> None:
+    with connect() as db:
+        db.execute("UPDATE freezer SET status='in', reserved_plan=NULL, reserved_day=NULL WHERE email=? AND id=?",
+                   (email, portion_id))
+
+
+def remove_freezer(email: str, portion_id: int, reason: str) -> bool:
+    with connect() as db:
+        row = db.execute("SELECT data FROM freezer WHERE email=? AND id=? AND status!='gone'", (email, portion_id)).fetchone()
+        if not row:
+            return False
+        data = {**json.loads(row["data"]), "gone_reason": reason}
+        db.execute("UPDATE freezer SET status='gone', data=? WHERE email=? AND id=?", (json.dumps(data), email, portion_id))
+    return True

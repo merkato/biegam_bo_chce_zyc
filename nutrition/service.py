@@ -60,6 +60,11 @@ def _plan_dates(plan: dict) -> list[str]:
     return [d["date"] for d in plan["days"]]
 
 
+def load_plans(email: str) -> list[dict]:
+    """Plany w bieżącym formacie (starsze – jedno danie na posiłek – pomijamy)."""
+    return [p for p in store.load_plans(email) if p.get("v") == planner.PLAN_VERSION]
+
+
 def plan_for_day(plans: list[dict], day: str) -> dict | None:
     """Plan obejmujący dzień (przy nakładaniu się – ten z późniejszym gotowaniem)."""
     for p in plans:                         # load_plans: od najnowszego
@@ -71,7 +76,7 @@ def plan_for_day(plans: list[dict], day: str) -> dict | None:
 def last_used(plans: list[dict]) -> dict[str, str]:
     out: dict[str, str] = {}
     for p in plans:
-        for r in p["recipes"].values():
+        for r in p["pots"]:
             out[r["id"]] = max(out.get(r["id"], ""), p["start"])
     return out
 
@@ -86,52 +91,103 @@ def debt(email: str, start: date) -> dict:
     return {"kcal": round(sum(e["data"]["surplus"] for e in entries)), "ids": [e["id"] for e in entries]}
 
 
-def make_plan(email: str, today: date, start: date, day_types: list[str],
-              recipe_ids: dict[str, str] | None = None, extra_lunch: int = 0) -> dict:
+def freezer_stock(email: str, start: date) -> list[dict]:
+    """Porcje, które mogą trafić do planu od `start`: zamrożone wcześniej i jeszcze w terminie."""
+    return [x for x in store.load_freezer(email, ("in",))
+            if x["frozen_on"] < start.isoformat() and x["eat_by"] >= start.isoformat()]
+
+
+def _choice(by_id: dict, rid: str, breakfast: bool) -> prefs.Choice:
+    c = by_id.get(rid)
+    if not c or (c.recipe.meal == "breakfast") != breakfast:
+        raise ValueError(f"Nieznany przepis: {rid}.")
+    if not c.available:
+        raise ValueError(f"{c.recipe.name}: {c.excluded}")
+    return c
+
+
+def make_plan(email: str, today: date, start: date, day_types: list[str], breakfasts: list[str] | None = None,
+              mains: list[str] | None = None, main_pots: int | None = None, freeze: str | None = None,
+              use_freezer: bool = True) -> dict:
     lo, hi = PLAN_START_RANGE
     if not today + timedelta(days=lo) <= start <= today + timedelta(days=hi):
         raise ValueError("Plan może zaczynać się od wczoraj do dwóch tygodni naprzód.")
-    if len(day_types) not in (3, 4) or any(t not in planner.DAY_TYPES for t in day_types):
+    n = len(day_types)
+    if n not in (3, 4) or any(t not in planner.DAY_TYPES for t in day_types):
         raise ValueError("Plan ma 3 albo 4 dni, każdy bazowy albo treningowy.")
-    if extra_lunch not in (0, 2, 4):
-        raise ValueError("Dodatkowe porcje obiadu: 0, 2 albo 4.")
+    if main_pots is not None and main_pots not in (1, 2, 3):
+        raise ValueError("Dań obiadowych do ugotowania: 1, 2 albo 3.")
+    if freeze is not None and freeze not in ("half", "none"):
+        raise ValueError("Zamrażanie: half albo none.")
     s = energy_state(email, today)
     if not s:
         raise ValueError("Brak danych o wydatku energii – uruchom najpierw analizę na dashboardzie.")
     targets, weight = s["targets"], s["goal"]["weight"]
+    key = start.isoformat()
 
-    plans = store.load_plans(email)
-    used = last_used([p for p in plans if p["start"] != start.isoformat()])
-    p = prefs.load(email)
-    all_choices = prefs.choices(p)
+    store.reset_plan_freezer(email, key)            # ponowne ułożenie tego samego planu
+    stock = freezer_stock(email, start) if use_freezer else []
+    plans = load_plans(email)
+    used = last_used([p for p in plans if p["start"] != key])
+    all_choices = prefs.choices(prefs.load(email))
     by_id = {c.id: c for c in all_choices}
-    meals = {}
-    for m in MEAL_LABELS:
-        rid = (recipe_ids or {}).get(m)
-        if rid:
-            c = by_id.get(rid)
-            if not c or c.recipe.meal != m:
-                raise ValueError(f"Nieznany przepis na {MEAL_LABELS[m].lower()}: {rid}.")
-            if not c.available:
-                raise ValueError(f"{c.recipe.name}: {c.excluded}")
-        else:
-            cands = planner.candidates(all_choices, m, len(day_types), used)
-            if not cands:
-                raise ValueError(f"Brak dostępnego przepisu na {MEAL_LABELS[m].lower()} – sprawdź preferencje.")
-            c = cands[0]
-        meals[m] = c
+
+    bf = [_choice(by_id, r, True) for r in (breakfasts or []) if r][:2]
+    for c in planner.pick_breakfasts(all_choices, n, used):
+        if len(bf) < 2 and c.id not in {x.id for x in bf}:
+            bf.append(c)
+    if not bf:
+        raise ValueError("Brak dostępnego śniadania – sprawdź preferencje.")
+
+    k = main_pots or (len([m for m in (mains or []) if m]) or planner.default_main_pots(len(stock)))
+    mn = [_choice(by_id, r, False) for r in (mains or []) if r][:k]
+    if len({c.id for c in mn}) != len(mn):
+        raise ValueError("Każde danie tylko raz.")
+    frz = planner.choose_freezer(stock, n, k, {c.id for c in mn})
+    for c in planner.pick_mains(all_choices, k, n, used, exclude={c.id for c in mn} | {x["recipe_id"] for x in frz}):
+        if len(mn) < k:
+            mn.append(c)
+    if len(mn) < k:
+        raise ValueError("Za mało dostępnych dań obiadowych – sprawdź preferencje albo wybierz mniej dań.")
+    frz = planner.choose_freezer(stock, n, k, {c.id for c in mn})
+    freeze = freeze or planner.default_freeze(len(stock) - len(frz), n)
 
     d = debt(email, start)
     adjust = planner.debt_adjustments(d["kcal"], day_types, targets)
-    plan = planner.build_plan(start, day_types, targets, meals, weight, s["expenditure"]["bmr_kcal"],
-                              adjust=adjust, extra_portions={"lunch": extra_lunch} if extra_lunch else None)
+    plan = planner.build_plan(start, day_types, targets, bf, mn, weight, s["expenditure"]["bmr_kcal"],
+                              freezer=frz, adjust=adjust, freeze=freeze)
     applied = -sum(adjust)
-    plan["meta"] = {"targets": targets, "goal": s["goal"], "debt_kcal": applied, "debt_ids": d["ids"] if applied else []}
-    store.save_plan(email, start.isoformat(), plan)
-    for e in store.load_log(email, (start - timedelta(days=DEBT_DAYS)).isoformat(), start.isoformat()):
+    plan["meta"] = {"targets": targets, "goal": s["goal"], "debt_kcal": applied, "debt_ids": d["ids"] if applied else [],
+                    "freeze": freeze}
+    store.save_plan(email, key, plan)
+    for day in plan["days"]:
+        for b in day["boxes"].values():
+            if b["source"] == "freezer":
+                store.reserve_freezer(email, b["freezer_id"], key, day["date"])
+    store.add_freezer(email, plan["to_freeze"], key, key)
+    for e in store.load_log(email, (start - timedelta(days=DEBT_DAYS)).isoformat(), key):
         if e["id"] in plan["meta"]["debt_ids"]:
-            store.update_log_data(email, e["id"], {**e["data"], "applied_plan": start.isoformat()})
+            store.update_log_data(email, e["id"], {**e["data"], "applied_plan": key})
     return plan
+
+
+def freezer_list(email: str, today: date) -> list[dict]:
+    """Co jest w zamrażarce (porcje wzięte do planu na miniony dzień uznajemy za zjedzone)."""
+    out = []
+    for x in store.load_freezer(email):
+        if x["status"] == "reserved" and x["reserved_day"] < today.isoformat():
+            continue
+        out.append({k: x[k] for k in ("id", "recipe_id", "name", "meal", "kcal", "frozen_on", "eat_by",
+                                      "status", "reserved_day")} | {"expired": x["eat_by"] < today.isoformat(),
+                                                                    "planned": x["frozen_on"] > today.isoformat()})
+    return out
+
+
+def freezer_remove(email: str, portion_id: int, reason: str) -> None:
+    if reason not in ("taken", "discarded"):
+        raise ValueError("Powód: taken albo discarded.")
+    if not store.remove_freezer(email, portion_id, reason):
+        raise ValueError("Nie ma takiej porcji w zamrażarce.")
 
 
 # --- dziennik ----------------------------------------------------------------
@@ -150,14 +206,13 @@ def tick(email: str, day: str, meal: str, on: bool) -> None:
     store.delete_log(email, day=day, meal=meal, source="box")
     if not on:
         return
-    plan = plan_for_day(store.load_plans(email), day)
+    plan = plan_for_day(load_plans(email), day)
     if not plan:
         raise ValueError("Na ten dzień nie ma planu.")
     box = next(d for d in plan["days"] if d["date"] == day)["boxes"][meal]
     # Pudełko zamiast wcześniejszego wpisu „na mieście” w tym samym slocie? Zostawiamy oba –
     # mogło być i jedno, i drugie; użytkownik sam usuwa, co trzeba.
-    store.add_log(email, day, meal, "box", {"plan": plan["start"], "kcal": box["kcal"],
-                                            "recipe": plan["recipes"][meal]["name"]})
+    store.add_log(email, day, meal, "box", {"plan": plan["start"], "kcal": box["kcal"], "recipe": box["name"]})
 
 
 def add_out(email: str, today: date, day: str, meal: str, name: str, kcal: float,
@@ -170,10 +225,13 @@ def add_out(email: str, today: date, day: str, meal: str, name: str, kcal: float
     if not 0 < kcal <= 5000:
         raise ValueError("Kalorie: od 1 do 5000 kcal.")
     replaced = 0.0
-    plan = plan_for_day(store.load_plans(email), day)
+    plan = plan_for_day(load_plans(email), day)
     if meal != "extra":
         if plan:
-            replaced = next(d for d in plan["days"] if d["date"] == day)["boxes"][meal]["kcal"]
+            box = next(d for d in plan["days"] if d["date"] == day)["boxes"][meal]
+            replaced = box["kcal"]
+            if box["source"] == "freezer":          # porcja wraca do zamrażarki
+                store.release_freezer(email, box["freezer_id"])
         else:
             s = energy_state(email, today)
             replaced = s["targets"]["base"] * catalog.config().meals[meal] if s else 0
@@ -229,7 +287,7 @@ def _today_summary(plan: dict | None, log: list[dict], today: str, targets: dict
 
 
 def _leftovers(plan: dict | None, log: list[dict], today: date) -> list[dict]:
-    """Pudełka z minionych dni bez wpisu – tylko gdy użytkownik w tym planie zaznacza „ptaszki”."""
+    """Świeże pudełka z minionych dni bez wpisu – tylko gdy użytkownik w tym planie zaznacza „ptaszki”."""
     if not plan:
         return []
     dates = set(_plan_dates(plan))
@@ -238,14 +296,16 @@ def _leftovers(plan: dict | None, log: list[dict], today: date) -> list[dict]:
         return []
     done = {(e["date"], e["meal"]) for e in plan_log}
     start = date.fromisoformat(plan["start"])
+    pots = {p["key"]: p for p in plan["pots"]}
     out = []
     for d in plan["days"]:
         dd = date.fromisoformat(d["date"])
         if not (today - timedelta(days=LEFTOVER_DAYS) <= dd < today):
             continue
-        for m, r in plan["recipes"].items():
-            if (d["date"], m) in done or d["boxes"][m].get("frozen"):
+        for m, b in d["boxes"].items():
+            if (d["date"], m) in done or b["source"] != "pot" or b.get("frozen"):
                 continue
+            r = pots[b["pot"]]
             eat_by = start + timedelta(days=r["fridge_days"] - 1)
             if eat_by < today:
                 tip = "termin lodówkowy minął – oceń sam"
@@ -253,14 +313,14 @@ def _leftovers(plan: dict | None, log: list[dict], today: date) -> list[dict]:
                 tip = f"zamroź albo zjedz do {eat_by:%d.%m}"
             else:
                 tip = f"zjedz do {eat_by:%d.%m}"
-            out.append({"date": d["date"], "meal": m, "meal_label": MEAL_LABELS[m], "name": r["name"], "tip": tip})
+            out.append({"date": d["date"], "meal": m, "meal_label": MEAL_LABELS[m], "name": b["name"], "tip": tip})
     return out
 
 
 def state(email: str, today: date, plan_start: str | None = None) -> dict:
     cfg = catalog.config()
     s = energy_state(email, today)
-    plans = store.load_plans(email)
+    plans = load_plans(email)
     plan = next((p for p in plans if p["start"] == plan_start), None) if plan_start else None
     if plan is None:
         plan = plan_for_day(plans, today.isoformat()) or next(
@@ -287,6 +347,8 @@ def state(email: str, today: date, plan_start: str | None = None) -> dict:
             store.load_activities(email, first, today.isoformat()), start, cfg.plan.days,
             cfg.energy.training_kcal, today),
         "default_days": cfg.plan.days,
+        "default_main_pots": planner.default_main_pots(len(freezer_stock(email, start))),
+        "freezer": freezer_list(email, today),
         "last_used": last_used(plans),
         "plans": [{"start": x["start"], "days": len(x["days"])} for x in plans],
         "plan": plan,

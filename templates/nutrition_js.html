@@ -9,7 +9,7 @@ const nIso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '
 function nutritionMixin() {
     return {
         tab: 'dash', session: '', nState: null, nBusy: false, nErr: '', nMsg: '',
-        gen: { start: '', days: 3, types: [], recipes: { breakfast: '', lunch: '', dinner: '' }, extra: 0 },
+        gen: { start: '', days: 3, types: [], breakfasts: ['', ''], mainPots: 2, mains: ['', '', ''], freeze: '', useFreezer: true },
         outForm: { name: '', kcal: '', date: '', meal: 'lunch', spread: true },
         goalForm: { mode: 'garmin', rate: 0.1 },
         prefsEdit: { dislike_foods: {}, never_foods: {}, dislike_recipes: {}, recipe_notes: {}, general_notes: '' },
@@ -46,6 +46,7 @@ function nutritionMixin() {
             this.prefsEdit = JSON.parse(JSON.stringify(st.prefs));
             if (first) {
                 this.gen.start = st.default_start; this.gen.days = st.default_days; this.gen.types = [...st.default_day_types];
+                this.gen.mainPots = st.default_main_pots;
                 this.outForm.date = st.today;
             }
         },
@@ -67,15 +68,44 @@ function nutritionMixin() {
             while (t.length < this.gen.days) t.push('base');
             this.gen.types = t;
         },
-        nRecipesFor(m) { return this.nState.recipes.filter(r => r.meal === m && r.available); },
-        nOther(m) {
-            const list = this.nRecipesFor(m);
-            if (!list.length) return;
-            const i = list.findIndex(r => r.id === this.gen.recipes[m]);
-            this.gen.recipes[m] = list[(i + 1) % list.length].id;
+        nRecipesFor(breakfast) { return this.nState.recipes.filter(r => (r.meal === 'breakfast') === breakfast && r.available); },
+        nOther(list, i, breakfast) {
+            const opts = this.nRecipesFor(breakfast).filter(r => !list.some((x, j) => j !== i && x === r.id));
+            if (!opts.length) return;
+            const at = opts.findIndex(r => r.id === list[i]);
+            list[i] = opts[(at + 1) % opts.length].id;
         },
         nFoodName(id) { const f = this.nState.foods.find(f => f.id === id); return f ? f.name : id; },
-        nBoxG(m, share) { return Math.round((this.potW[m] || 0) * share / 100 / 5) * 5; },
+        nBoxG(key, share) { return Math.round((this.potW[key] || 0) * share / 100 / 5) * 5; },
+        nBoxNote(b) {
+            if (b.source === 'freezer') return '🧊 z zamrażarki';
+            return b.share + '% garnka' + (b.frozen ? ', ❄ zamroź od razu' : '');
+        },
+        nPotSplit(r) {
+            const parts = [];
+            this.nState.plan.days.forEach(d => Object.values(d.boxes).forEach(b => {
+                if (b.pot === r.key) parts.push(`${this.fmtDay(d.date).slice(0, 2)} ${this.nBoxG(r.key, b.share)} g`);
+            }));
+            if (r.freeze_n) parts.push(`do zamrażarki ${r.freeze_n} × ${this.nBoxG(r.key, r.freeze_share)} g`);
+            return 'pudełka: ' + parts.join(' · ');
+        },
+        nPl(n, one, few, many) {
+            const d = n % 10, t = n % 100;
+            if (n === 1) return one;
+            return (d >= 2 && d <= 4 && (t < 12 || t > 14)) ? few : many;
+        },
+        nFreezerIn() { return this.nState.freezer.filter(x => x.status === 'in' && !x.planned); },
+        nTomorrowFromFreezer() {
+            const p = this.nState.plan, tomorrow = this.nAddDays(this.nState.today, 1);
+            const d = p && p.days.find(d => d.date === tomorrow);
+            return d ? Object.values(d.boxes).filter(b => b.source === 'freezer') : [];
+        },
+        async nFreezerRemove(id, reason) {
+            await this.nRun(async () => {
+                const r = await this.nApi('/api/nutrition/freezer/remove', { id, reason });
+                this.nState.freezer = r.freezer;
+            });
+        },
 
         nTodayPlanDay() {
             const p = this.nState && this.nState.plan;
@@ -90,8 +120,10 @@ function nutritionMixin() {
 
         async nMakePlan() {
             await this.nRun(async () => {
-                const st = await this.nApi('/api/nutrition/plan', { start_date: this.gen.start, day_types: this.gen.types,
-                    recipes: Object.fromEntries(Object.entries(this.gen.recipes).filter(([, v]) => v)), extra_lunch: this.gen.extra });
+                const g = this.gen;
+                const st = await this.nApi('/api/nutrition/plan', { start_date: g.start, day_types: g.types,
+                    breakfasts: g.breakfasts.filter(x => x), mains: g.mains.slice(0, g.mainPots).filter(x => x),
+                    main_pots: g.mainPots, freeze: g.freeze || null, use_freezer: g.useFreezer });
                 this.nApply(st); this.potW = {};
                 this.nMsg = 'Plan gotowy. Lista zakupów i karta do kuchni są niżej (i do druku).';
             });
@@ -160,31 +192,34 @@ function nutritionMixin() {
                     `<li><span class="n-box"></span><b>${nEsc(i.name)}</b> – ${nEsc(i.buy)}` +
                     (i.buy.startsWith('sprawdź') ? '' : ` <small>(${i.g} g${i.leftover_g ? `, zostanie ${i.leftover_g} g` : ''})</small>`) +
                     (i.note ? `<br><small>${nEsc(i.note)}</small>` : '') + `</li>`).join('') + `</ul></div>`).join('');
-                const menu = N_MEALS.map(m => `${L[m]}: <b>${nEsc(p.recipes[m].name)}</b>`).join(' · ');
-                html = `<section class="r-page">${head('Lista zakupów')}<p>${menu}</p><div class="n-p-shop">${cats}</div>${foot}</section>`;
+                const menu = p.pots.map(r => `<b>${nEsc(r.name)}</b>`).join(' · ');
+                html = `<section class="r-page">${head('Lista zakupów')}<p>Gotujesz: ${menu}</p><div class="n-p-shop">${cats}</div>${foot}</section>`;
             } else {
-                const pages = N_MEALS.map(m => {
-                    const r = p.recipes[m];
-                    const rows = p.days.map(d => `<tr><td>${this.fmtDay(d.date)}${d.type === 'training' ? ' 🏃' : ''}</td><td>${d.boxes[m].kcal} kcal</td>
-                        <td>${d.boxes[m].share}%</td><td>${d.boxes[m].frozen ? '❄ zamroź' : 'lodówka'}</td><td class="n-blank">${this.potW[m] ? this.nBoxG(m, d.boxes[m].share) + ' g' : ''}</td></tr>`).join('');
-                    const extra = r.extra_portions ? `<tr><td colspan="2">${r.extra_portions} × do zamrażarki</td><td>po ${r.extra_share}%</td><td>❄ do ${this.fmtDay(r.eat_by)}</td><td class="n-blank"></td></tr>` : '';
-                    return `<section class="r-page">${head(`${L[m]}: ${nEsc(r.name)}`)}
+                const menuRows = p.days.map(d => `<tr><td>${this.fmtDay(d.date)}${d.type === 'training' ? ' 🏃' : ''}</td>` +
+                    N_MEALS.map(m => { const b = d.boxes[m]; return `<td>${nEsc(b.name)}<br><small>${b.kcal} kcal${b.source === 'freezer' ? ' · 🧊 z zamrażarki' : (b.frozen ? ' · ❄ zamroź od razu' : '')}</small></td>`; }).join('') + `</tr>`).join('');
+                const pages = [`<section class="r-page">${head('Plan dni')}<table class="r-kpis n-p-boxes"><tr><th>Dzień</th>${N_MEALS.map(m => `<th>${L[m]}</th>`).join('')}</tr>${menuRows}</table>
+                    <p>🧊 Porcję z zamrażarki przełóż do lodówki wieczór wcześniej.</p>${foot}</section>`];
+                p.pots.forEach(r => {
+                    const rows = [];
+                    p.days.forEach(d => N_MEALS.forEach(m => { const b = d.boxes[m]; if (b.pot === r.key) rows.push(`<tr><td>${this.fmtDay(d.date)}${d.type === 'training' ? ' 🏃' : ''}</td><td>${L[m]}</td><td>${b.kcal} kcal</td>
+                        <td>${b.share}%</td><td>${b.frozen ? '❄ zamroź' : 'lodówka'}</td><td class="n-blank">${this.potW[r.key] ? this.nBoxG(r.key, b.share) + ' g' : ''}</td></tr>`); }));
+                    for (let i = 0; i < r.freeze_n; i++) rows.push(`<tr><td colspan="2">zapas ${i + 1}</td><td>${r.freeze_kcal} kcal</td><td>${r.freeze_share}%</td><td>🧊 do ${this.fmtDay(r.eat_by)}</td>
+                        <td class="n-blank">${this.potW[r.key] ? this.nBoxG(r.key, r.freeze_share) + ' g' : ''}</td></tr>`);
+                    pages.push(`<section class="r-page">${head(`${r.kind === 'breakfast' ? 'Śniadanie' : 'Danie obiadowe'}: ${nEsc(r.name)}`)}
                         <div class="n-p-cols"><div><h2>Składniki (cały garnek, ${r.pot_kcal} kcal)</h2><ul>` +
                         r.ingredients.map(i => `<li><b>${i.g} g</b> ${nEsc(i.name)} <small>${nEsc(i.pieces || '')}</small></li>`).join('') + `</ul>` +
                         (r.swaps.length ? `<p><small>Zamiana: ${r.swaps.map(s => nEsc(s[0]) + ' → ' + nEsc(s[1])).join(', ')}</small></p>` : '') +
                         `</div><div><h2>Kroki</h2><ol>${r.steps.map(s => `<li>${nEsc(s)}</li>`).join('')}</ol>` +
                         `<p>${r.microwave_tip ? '🔥 ' + nEsc(r.microwave_tip) : '🥶 Na zimno.'}</p>` +
                         (r.freezer_tip ? `<p>❄ ${nEsc(r.freezer_tip)}</p>` : '') + (r.note ? `<p>📝 ${nEsc(r.note)}</p>` : '') + `</div></div>
-                        <h2>Pudełka</h2><p>Zważ garnek bez naczynia: <span class="n-line">${this.potW[m] ? this.potW[m] + ' g' : ''}</span> g. Pudełko = waga × udział.</p>
-                        <table class="r-kpis n-p-boxes"><tr><th>Dzień</th><th>kcal</th><th>Udział</th><th>Gdzie</th><th>Waga pudełka</th></tr>${rows}${extra}</table>
-                        ${foot}</section>`;
+                        <h2>Pudełka</h2><p>Zważ garnek bez naczynia: <span class="n-line">${this.potW[r.key] ? this.potW[r.key] + ' g' : ''}</span> g. Pudełko = waga × udział.</p>
+                        <table class="r-kpis n-p-boxes"><tr><th>Dzień</th><th>Posiłek</th><th>kcal</th><th>Udział</th><th>Gdzie</th><th>Waga pudełka</th></tr>${rows.join('')}</table>
+                        ${foot}</section>`);
                 });
                 const labels = [];
-                N_MEALS.forEach(m => {
-                    const r = p.recipes[m];
-                    p.days.filter(d => d.boxes[m].frozen).forEach(d => labels.push({ name: r.name, kcal: d.boxes[m].kcal, when: `na ${this.fmtDay(d.date)}`, by: this.nAddDays(p.start, 90) }));
-                    for (let i = 0; i < (r.extra_portions || 0); i++) labels.push({ name: r.name, kcal: Math.round(r.pot_kcal * r.extra_share / 100), when: 'zapas', by: r.eat_by });
-                });
+                p.days.forEach(d => N_MEALS.forEach(m => { const b = d.boxes[m];
+                    if (b.frozen) labels.push({ name: b.name, kcal: b.kcal, when: `na ${this.fmtDay(d.date)}`, by: this.nAddDays(p.start, 90) }); }));
+                p.pots.forEach(r => { for (let i = 0; i < r.freeze_n; i++) labels.push({ name: r.name, kcal: r.freeze_kcal, when: 'zapas', by: r.eat_by }); });
                 if (labels.length) pages.push(`<section class="r-page">${head('Etykiety do zamrażarki')}<div class="n-p-labels">` + labels.map(l =>
                     `<div class="n-p-label"><b>${nEsc(l.name)}</b><br>${l.kcal} kcal · ${l.when}<br>ugotowane ${this.fmtDay(p.start)} · zjeść do ${this.fmtDay(l.by)}<br><small>Rozmrażaj w lodówce przez noc.</small></div>`).join('') + `</div></section>`);
                 html = pages.join('');

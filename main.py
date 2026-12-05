@@ -192,8 +192,11 @@ class StateIn(_Body):
 class PlanIn(_Body):
     start_date: str
     day_types: list[str] = Field(min_length=3, max_length=4)
-    recipes: dict[str, str] = {}
-    extra_lunch: int = 0
+    breakfasts: list[str] = Field(default=[], max_length=2)
+    mains: list[str] = Field(default=[], max_length=3)
+    main_pots: int | None = None
+    freeze: str | None = None
+    use_freezer: bool = True
 
 
 class GoalIn(_Body):
@@ -220,6 +223,11 @@ class OutDeleteIn(_Body):
     id: int
 
 
+class FreezerRemoveIn(_Body):
+    id: int
+    reason: str
+
+
 @app.post("/api/nutrition/state")
 def nutrition_state(body: StateIn, authorization: str = Header(None)):
     return _nutrition(service.state, _user(authorization), date.today(), body.plan_start)
@@ -232,7 +240,8 @@ def nutrition_plan(body: PlanIn, authorization: str = Header(None)):
         start = date.fromisoformat(body.start_date)
     except ValueError:
         raise HTTPException(422, "Nieprawidłowa data.")
-    plan = _nutrition(service.make_plan, email, date.today(), start, body.day_types, body.recipes, body.extra_lunch)
+    plan = _nutrition(service.make_plan, email, date.today(), start, body.day_types, body.breakfasts, body.mains,
+                      body.main_pots, body.freeze, body.use_freezer)
     log.info("Plan żywieniowy od %s: %d dni", plan["start"], len(plan["days"]))
     return _nutrition(service.state, email, date.today(), plan["start"])
 
@@ -270,6 +279,13 @@ def nutrition_out_delete(body: OutDeleteIn, authorization: str = Header(None)):
     email = _user(authorization)
     _nutrition(service.delete_out, email, body.id)
     return {"ok": True}
+
+
+@app.post("/api/nutrition/freezer/remove")
+def nutrition_freezer_remove(body: FreezerRemoveIn, authorization: str = Header(None)):
+    email = _user(authorization)
+    _nutrition(service.freezer_remove, email, body.id, body.reason)
+    return {"freezer": service.freezer_list(email, date.today())}
 
 
 @app.post("/api/logout")

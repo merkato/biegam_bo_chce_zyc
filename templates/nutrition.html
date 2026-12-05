@@ -19,8 +19,8 @@
                     <template x-for="m in nMeals()" :key="m">
                         <label class="n-tick" :class="{done: nTicked(nState.today, m) || nReplaced(nState.today, m)}">
                             <input type="checkbox" :checked="nTicked(nState.today, m)" @change="nTick(nState.today, m, $event.target.checked)">
-                            <span><b x-text="nState.meal_labels[m]"></b> · <span x-text="nState.plan.recipes[m].name"></span>
-                                <small>(<span x-text="nTodayPlanDay().boxes[m].kcal"></span> kcal, <span x-text="nTodayPlanDay().boxes[m].share"></span>% garnka<span x-show="nTodayPlanDay().boxes[m].frozen"> ❄ z zamrażarki</span>)</small>
+                            <span><b x-text="nState.meal_labels[m]"></b> · <span x-text="nTodayPlanDay().boxes[m].name"></span>
+                                <small x-text="'(' + nBoxNote(nTodayPlanDay().boxes[m]) + ')'"></small>
                                 <small x-show="nReplaced(nState.today, m)"> → zjedzone na mieście; pudełko zamroź albo zjedz jutro</small></span>
                         </label>
                     </template>
@@ -31,6 +31,9 @@
                 <div class="n-out">🍽 <b x-text="e.data.name"></b> – <span x-text="e.data.kcal"></span> kcal
                     <small x-text="'(' + nState.slot_labels[e.meal].toLowerCase() + (e.data.spread ? ', rozłożone na następny plan' : '') + ')'"></small>
                     <a href="#" @click.prevent="nDelOut(e.id)" title="Usuń wpis">✕</a></div>
+            </template>
+            <template x-for="b in nTomorrowFromFreezer()" :key="b.freezer_id">
+                <div class="n-hint">🧊 Wieczorem przełóż z zamrażarki do lodówki: <b x-text="b.name"></b> (na jutro)</div>
             </template>
             <template x-for="l in nState.leftovers" :key="l.date + l.meal">
                 <div class="n-hint">📦 <span x-text="fmtDay(l.date) + ', ' + l.meal_label.toLowerCase() + ': ' + l.name"></span> – <span x-text="l.tip"></span></div>
@@ -95,8 +98,12 @@
             <div><label>Na ile dni</label>
                 <div class="n-seg"><button type="button" :class="{on: gen.days === 3}" @click="gen.days = 3; nSyncTypes()">3 dni</button>
                     <button type="button" :class="{on: gen.days === 4}" @click="gen.days = 4; nSyncTypes()">4 dni</button></div></div>
-            <div><label>Obiad do zamrażarki</label>
-                <div class="n-seg"><template x-for="n in [0, 2, 4]" :key="n"><button type="button" :class="{on: gen.extra === n}" @click="gen.extra = n" x-text="n ? '+' + n + ' porcje' : 'nie'"></button></template></div></div>
+            <div><label>Dań obiadowych do ugotowania</label>
+                <div class="n-seg"><template x-for="n in [1, 2, 3]" :key="n"><button type="button" :class="{on: gen.mainPots === n}" @click="gen.mainPots = n" x-text="n"></button></template></div></div>
+            <div><label>Z każdego dania do zamrażarki</label>
+                <div class="n-seg"><button type="button" :class="{on: gen.freeze === ''}" @click="gen.freeze = ''">auto</button>
+                    <button type="button" :class="{on: gen.freeze === 'half'}" @click="gen.freeze = 'half'">połowa</button>
+                    <button type="button" :class="{on: gen.freeze === 'none'}" @click="gen.freeze = 'none'">nic</button></div></div>
         </div>
         <label>Typ dnia (zgadnięty z ostatnich 8 tygodni – zmień, jeśli planujesz inaczej)</label>
         <div class="n-days">
@@ -107,18 +114,30 @@
             </template>
         </div>
         <div class="n-gen">
-            <template x-for="m in nMeals()" :key="m">
-                <div><label x-text="nState.meal_labels[m]"></label>
+            <template x-for="i in [0, 1]" :key="'b' + i">
+                <div><label x-text="'Śniadanie ' + (i + 1) + (i ? ' (na zmianę)' : '')"></label>
                     <div class="n-pick">
-                        <select x-model="gen.recipes[m]">
+                        <select x-model="gen.breakfasts[i]">
                             <option value="">Automatycznie (najdawniej jedzone)</option>
-                            <template x-for="r in nRecipesFor(m)" :key="r.id">
-                                <option :value="r.id" x-text="r.name + (r.fridge_days < gen.days && !r.freezable ? ' (tylko ' + r.fridge_days + ' dni)' : '')"></option></template>
+                            <template x-for="r in nRecipesFor(true)" :key="r.id"><option :value="r.id" x-text="r.name"></option></template>
                         </select>
-                        <button type="button" title="Inny przepis" @click="nOther(m)">🔄</button>
+                        <button type="button" title="Inny przepis" @click="nOther(gen.breakfasts, i, true)">🔄</button>
+                    </div></div>
+            </template>
+            <template x-for="i in [0, 1, 2].slice(0, gen.mainPots)" :key="'m' + i">
+                <div><label x-text="'Danie obiadowe ' + (i + 1)"></label>
+                    <div class="n-pick">
+                        <select x-model="gen.mains[i]">
+                            <option value="">Automatycznie (najdawniej jedzone)</option>
+                            <template x-for="r in nRecipesFor(false)" :key="r.id">
+                                <option :value="r.id" x-text="r.name + ' (' + nState.meal_labels[r.meal].toLowerCase() + (r.freezable ? ', ❄' : ', nie do mrożenia') + ')'"></option></template>
+                        </select>
+                        <button type="button" title="Inny przepis" @click="nOther(gen.mains, i, false)">🔄</button>
                     </div></div>
             </template>
         </div>
+        <label class="n-check"><input type="checkbox" x-model="gen.useFreezer"> Uzupełnij plan porcjami z zamrażarki (<span x-text="nFreezerIn().length + ' w środku'"></span>)</label>
+        <p class="sub">Dania przeplatają się między obiadem a kolacją, żeby nic nie wracało dzień po dniu. Na start (pusta zamrażarka) najlepiej 3 dania, potem 2 – resztę dni uzupełnia zamrażarka.</p>
         <p class="sub" x-show="nState.debt.kcal > 0">Nadwyżka „na mieście” do rozłożenia: <b x-text="nState.debt.kcal"></b> kcal (najwyżej −10% dziennie).</p>
         <button type="button" @click="nMakePlan()" :disabled="nBusy || !nState.energy" x-text="nBusy ? 'Układam…' : 'Ułóż plan'"></button>
     </div>
@@ -150,8 +169,8 @@
                     <td><b x-text="fmtDay(d.date)"></b><br><small x-text="d.type === 'training' ? '🏃 trening' : '🛋 baza'"></small></td>
                     <td x-text="d.kcal + (d.adjust ? ' (' + d.adjust + ')' : '')"></td>
                     <template x-for="m in nMeals()" :key="m">
-                        <td><span x-text="d.boxes[m].kcal"></span> kcal<br><small x-text="d.boxes[m].share + '%' + (d.boxes[m].frozen ? ' ❄' : '')"></small>
-                            <small x-show="potW[m]" x-text="' → ' + nBoxG(m, d.boxes[m].share) + ' g'"></small></td>
+                        <td><span x-text="d.boxes[m].name"></span><br><small x-text="d.boxes[m].kcal + ' kcal · ' + nBoxNote(d.boxes[m])"></small>
+                            <small x-show="d.boxes[m].pot && potW[d.boxes[m].pot]" x-text="' → ' + nBoxG(d.boxes[m].pot, d.boxes[m].share) + ' g'"></small></td>
                     </template>
                     <td x-text="d.totals.protein + ' g'"></td>
                     <td :class="{bad: d.totals.sodium_mg > nState.limits.sodium_max_mg}" x-text="d.totals.sodium_mg + ' mg'"></td>
@@ -164,28 +183,24 @@
         </table>
         </div>
         <template x-for="w in nDayWarnings()" :key="w"><div class="n-warn" x-text="w"></div></template>
-        <p class="sub">❄ = pudełko do zamrażarki zaraz po ugotowaniu (lodówka nie wytrzyma do tego dnia). Udział % = część garnka.</p>
+        <p class="sub">Udział % = część garnka. ❄ = to pudełko zamroź zaraz po ugotowaniu (lodówka nie wytrzyma do tego dnia). 🧊 = porcja z zamrażarki – przełóż do lodówki wieczór wcześniej.</p>
 
         <div class="n-recipes">
-            <template x-for="m in nMeals()" :key="nState.plan.start + m">
+            <template x-for="r in nState.plan.pots" :key="nState.plan.start + r.key">
                 <div class="card n-recipe">
-                    <template x-for="r in [nState.plan.recipes[m]]" :key="r.id">
-                    <div>
-                        <h4><span x-text="r.meal_label"></span>: <span x-text="r.name"></span></h4>
-                        <div class="sub">Garnek: <b x-text="r.pot_kcal"></b> kcal<span x-show="r.extra_portions"> (w tym <span x-text="r.extra_portions"></span> porcje do zamrażarki po <span x-text="r.extra_share"></span>%, zjeść do <span x-text="fmtDay(r.eat_by)"></span>)</span>
-                            · na 1000 kcal: białko <span x-text="r.per_1000.protein"></span> g, sód <span x-text="r.per_1000.sodium_mg"></span> mg, potas <span x-text="r.per_1000.potassium_mg"></span> mg</div>
-                        <div class="n-pot"><label>Waga garnka bez naczynia (g):</label>
-                            <input type="number" min="0" step="10" x-model.number="potW[m]" placeholder="po ugotowaniu">
-                            <span x-show="potW[m]">pudełka: <template x-for="d in nState.plan.days" :key="d.date"><b x-text="fmtDay(d.date).slice(0, 3) + ' ' + nBoxG(m, d.boxes[m].share) + ' g  '"></b></template></span></div>
-                        <ul class="n-ingr"><template x-for="i in r.ingredients" :key="i.id"><li><b x-text="i.g + ' g'"></b> <span x-text="i.name"></span> <small x-text="i.pieces || ''"></small></li></template></ul>
-                        <div class="sub" x-show="r.swaps.length" x-text="'Zamiana: ' + r.swaps.map(s => s[0] + ' → ' + s[1]).join(', ')"></div>
-                        <ol class="n-steps"><template x-for="s in r.steps"><li x-text="s"></li></template></ol>
-                        <div class="sub" x-show="r.microwave_tip" x-text="'🔥 ' + r.microwave_tip"></div>
-                        <div class="sub" x-show="!r.microwave_tip">🥶 Na zimno.</div>
-                        <div class="sub" x-show="r.freezer_tip" x-text="'❄ ' + r.freezer_tip"></div>
-                        <div class="sub n-note" x-show="r.note" x-text="'📝 ' + r.note"></div>
-                    </div>
-                    </template>
+                    <h4><span x-text="r.kind === 'breakfast' ? 'Śniadanie' : 'Danie obiadowe'"></span>: <span x-text="r.name"></span></h4>
+                    <div class="sub">Garnek: <b x-text="r.pot_kcal"></b> kcal – <span x-text="r.boxes + ' ' + nPl(r.boxes, 'pudełko', 'pudełka', 'pudełek')"></span> na ten plan<span x-show="r.freeze_n"> + <b x-text="r.freeze_n"></b> <span x-text="nPl(r.freeze_n, 'porcja', 'porcje', 'porcji')"></span> do zamrażarki po <span x-text="r.freeze_kcal"></span> kcal (<span x-text="r.freeze_share"></span>% garnka każda, zjeść do <span x-text="fmtDay(r.eat_by)"></span>)</span>
+                        · na 1000 kcal: białko <span x-text="r.per_1000.protein"></span> g, sód <span x-text="r.per_1000.sodium_mg"></span> mg, potas <span x-text="r.per_1000.potassium_mg"></span> mg</div>
+                    <div class="n-pot"><label>Waga garnka bez naczynia (g):</label>
+                        <input type="number" min="0" step="10" x-model.number="potW[r.key]" placeholder="po ugotowaniu">
+                        <span x-show="potW[r.key]" x-text="nPotSplit(r)"></span></div>
+                    <ul class="n-ingr"><template x-for="i in r.ingredients" :key="i.id"><li><b x-text="i.g + ' g'"></b> <span x-text="i.name"></span> <small x-text="i.pieces || ''"></small></li></template></ul>
+                    <div class="sub" x-show="r.swaps.length" x-text="'Zamiana: ' + r.swaps.map(s => s[0] + ' → ' + s[1]).join(', ')"></div>
+                    <ol class="n-steps"><template x-for="s in r.steps"><li x-text="s"></li></template></ol>
+                    <div class="sub" x-show="r.microwave_tip" x-text="'🔥 ' + r.microwave_tip"></div>
+                    <div class="sub" x-show="!r.microwave_tip">🥶 Na zimno.</div>
+                    <div class="sub" x-show="r.freezer_tip" x-text="'❄ ' + r.freezer_tip"></div>
+                    <div class="sub n-note" x-show="r.note" x-text="'📝 ' + r.note"></div>
                 </div>
             </template>
         </div>
@@ -201,6 +216,23 @@
         </div>
     </div>
     </template>
+
+    <!-- ZAMRAŻARKA -->
+    <div class="card n-sec">
+        <h3 class="n-h">🧊 Zamrażarka <small style="font-weight:normal" x-text="'(' + nState.freezer.length + ' ' + nPl(nState.freezer.length, 'porcja', 'porcje', 'porcji') + ')'"></small></h3>
+        <p class="sub" x-show="!nState.freezer.length">Pusto. Porcje pojawią się tu same po ułożeniu planu z mrożeniem.</p>
+        <div class="n-frz">
+            <template x-for="x in nState.freezer" :key="x.id">
+                <div class="n-frz-item" :class="{res: x.status === 'reserved', exp: x.expired}">
+                    <b x-text="x.name"></b> <small x-text="x.kcal + ' kcal'"></small><br>
+                    <small x-text="(x.planned ? 'zamrozisz ' : 'zamrożone ') + fmtDay(x.frozen_on) + ' · zjeść do ' + fmtDay(x.eat_by) + (x.expired ? ' – po terminie' : '')"></small><br>
+                    <small x-show="x.status === 'reserved'" x-text="'w planie na ' + fmtDay(x.reserved_day)"></small>
+                    <span x-show="x.status !== 'reserved'" class="n-frz-btn">
+                        <a href="#" @click.prevent="nFreezerRemove(x.id, 'taken')">wyjęte</a> · <a href="#" @click.prevent="nFreezerRemove(x.id, 'discarded')">wyrzucone</a></span>
+                </div>
+            </template>
+        </div>
+    </div>
 
     <!-- PREFERENCJE -->
     <details class="card n-sec">
