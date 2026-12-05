@@ -94,9 +94,11 @@ def test_substitute_cannot_be_blocked_food():
 
 
 def test_spicy_trait_excludes_whole_dish():
-    by_id = {c.id: c for c in prefs.choices(prefs.Prefs(dislike_traits={"pikantne": ""}))}
-    assert not by_id["chili-z-indykiem"].available and "pikantne" in by_id["chili-z-indykiem"].excluded
-    assert by_id["minestrone-z-fasola"].available
+    p = prefs.Prefs(dislike_traits={"pikantne": ""})
+    assert all(c.available for c in prefs.choices(p))              # obecne przepisy są łagodne
+    hot = RECIPES["chili-z-indykiem"].model_copy(update={"traits": ["pikantne"]})
+    c = prefs.apply("x", hot, p)
+    assert not c.available and "pikantne" in c.excluded
 
 
 def test_food_trait_swaps_or_excludes():
@@ -110,7 +112,7 @@ def test_food_trait_swaps_or_excludes():
 
 def test_traits_of_dish():
     by_id = {c.id: c for c in prefs.choices(prefs.Prefs())}
-    assert prefs.traits_of(by_id["chili-z-indykiem"]) == ["pikantne", "mieso", "drob", "straczki"]
+    assert prefs.traits_of(by_id["chili-z-indykiem"]) == ["mieso", "drob", "straczki"]
     assert "laktoza" in prefs.traits_of(by_id["owsianka-nocna-z-jablkiem"])
 
 

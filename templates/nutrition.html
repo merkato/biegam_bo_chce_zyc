@@ -45,8 +45,30 @@
             <h3 class="n-h">🍔 Na mieście</h3>
             <form @submit.prevent="nAddOut()" class="n-form">
                 <div class="grid-2">
-                    <div><label>Co</label><input x-model="outForm.name" maxlength="120" placeholder="np. kebab w bułce" required></div>
+                    <div><label>Co</label><input x-model="outForm.name" maxlength="120" placeholder="np. WieśMac Podwójny" required @input="lookup = null; outForm.sodium_mg = null">
+                        <button type="button" class="n-lookup" x-show="nState.ai" @click="nLookup(false)" :disabled="nAiBusy || !outForm.name.trim()"
+                                x-text="nAiBusy === 'lookup' ? '🔎 Szukam… (do minuty)' : '🔎 Znajdź wartości'"></button></div>
                     <div><label>Ile kcal (z etykiety, menu albo na oko)</label><input type="number" min="1" max="5000" x-model.number="outForm.kcal" required></div>
+                </div>
+                <div class="n-found" x-show="lookup">
+                    <template x-if="lookup">
+                        <div>
+                            <b x-text="lookup.name"></b> <small x-text="'· ' + lookup.serving"></small>
+                            <span class="n-badge" :class="lookup.official ? 'ok' : 'est'" x-text="lookup.official ? 'dane oficjalne' : 'szacunek'"></span>
+                            <small x-show="lookup.cached">(z pamięci)</small><br>
+                            <span x-text="lookup.kcal + ' kcal · białko ' + lookup.protein_g + ' g · tłuszcz ' + lookup.fat_g + ' g · węglowodany ' + lookup.carbs_g + ' g · sód ' + lookup.sodium_mg + ' mg'"></span>
+                            <div class="sub" x-show="lookup.note" x-text="lookup.note"></div>
+                            <a x-show="lookup.source_url" :href="lookup.source_url" target="_blank" rel="noopener noreferrer">źródło</a>
+                            <a href="#" x-show="lookup.cached" @click.prevent="nLookup(true)">· szukaj od nowa</a>
+                            <div class="sub">Kcal wpisane niżej – popraw, jeśli porcja była inna.</div>
+                        </div>
+                    </template>
+                </div>
+                <div class="n-recent" x-show="nState.lookups && nState.lookups.length && !lookup">
+                    <small>Ostatnio:</small>
+                    <template x-for="x in nState.lookups" :key="x.query">
+                        <button type="button" class="n-trait" @click="nUseLookup(x)" x-text="x.query + ' · ' + x.kcal"></button>
+                    </template>
                 </div>
                 <div class="grid-2">
                     <div><label>Kiedy</label><input type="date" x-model="outForm.date" required></div>
@@ -56,7 +78,7 @@
                 <label class="n-check"><input type="checkbox" x-model="outForm.spread"> Rozłóż nadwyżkę na następny plan (najwyżej −10% dziennie)</label>
                 <button type="submit" :disabled="nBusy">Zapisz</button>
             </form>
-            <p class="note" style="margin-top:8px;">Szukacz wartości posiłków (np. „WieśMac Podwójny”) dojdzie w etapie 4. Nikt tu nie każe „nie jeść”.</p>
+            <p class="note" style="margin-top:8px;"><span x-show="nState.ai">Szukacz pyta Claude (z wyszukiwaniem w sieci) – wynik trafia do pamięci, więc drugi raz nic nie kosztuje. </span><span x-show="!nState.ai">Szukacz wartości wymaga klucza Claude API na serwerze – bez niego wpisz kcal ręcznie. </span>Nikt tu nie każe „nie jeść”.</p>
         </div>
 
         <!-- ENERGIA I CEL -->
@@ -234,6 +256,40 @@
         </div>
     </div>
 
+    <!-- PROPOZYCJE PRZEPISÓW -->
+    <div class="card" x-show="nState.ai">
+        <h3 class="n-h">💡 Nowe przepisy od Claude</h3>
+        <div class="n-gen">
+            <div><label>Jaki posiłek</label>
+                <select x-model="propForm.meal"><option value="any">dowolny (mieszanka)</option><option value="breakfast">śniadanie</option><option value="lunch">obiad</option><option value="dinner">kolacja</option></select></div>
+            <div><label>Na co masz ochotę (opcjonalnie)</label><input x-model="propForm.wish" maxlength="300" placeholder="np. coś z soczewicą, rozgrzewające"></div>
+        </div>
+        <button type="button" @click="nPropose()" :disabled="!!nAiBusy" x-text="nAiBusy === 'propose' ? 'Claude układa przepisy… (do minuty)' : (nState.proposals.length ? '🔁 Jeszcze raz (3 nowe)' : 'Zaproponuj 3 przepisy')"></button>
+        <p class="sub">Przepisy tylko z produktów z bazy. Wartości przelicza aplikacja (nie model) do 1000 kcal; za dużo sodu albo coś, czego nie lubisz = nie da się przyjąć. Przyjęty wchodzi do rotacji.</p>
+        <div class="n-rlist">
+            <template x-for="p in nState.proposals" :key="p.id">
+                <div class="n-rcard">
+                    <div class="n-rtop"><b x-text="p.name"></b>
+                        <small x-text="nState.meal_labels[p.meal] + ' · ' + p.fridge_days + ' dni' + (p.freezable ? ' · ❄' : '') + (p.cold ? ' · na zimno' : '')"></small></div>
+                    <div class="sub" x-text="p.why"></div>
+                    <div class="sub" x-text="'Na 1000 kcal: białko ' + p.per_1000.protein + ' g · sód ' + p.per_1000.sodium_mg + ' mg · potas ' + p.per_1000.potassium_mg + ' mg'"></div>
+                    <details><summary class="sub">Składniki i kroki</summary>
+                        <ul class="sub"><template x-for="i in p.ingredients"><li x-text="i[1] + ' g ' + i[0]"></li></template></ul>
+                        <ol class="sub"><template x-for="s in p.steps"><li x-text="s"></li></template></ol>
+                        <div class="sub" x-show="p.microwave_tip" x-text="'📡 ' + p.microwave_tip"></div>
+                        <div class="sub" x-show="p.freezer_tip" x-text="'❄ ' + p.freezer_tip"></div>
+                    </details>
+                    <template x-for="i in p.issues"><div class="sub" style="color:#b36b00" x-text="'⚠ ' + i"></div></template>
+                    <div class="n-prop-act">
+                        <button type="button" @click="nAccept(p.id)" :disabled="nBusy || p.issues.length > 0">✅ Biorę</button>
+                        <input x-model="rejectWhy[p.id]" maxlength="200" placeholder="dlaczego nie? (opcjonalnie)">
+                        <button type="button" class="n-no" @click="nReject(p.id)" :disabled="nBusy">👎 Nie</button>
+                    </div>
+                </div>
+            </template>
+        </div>
+    </div>
+
     <!-- PREFERENCJE -->
     <details class="card n-sec">
         <summary class="n-h">👎 Czego nie lubię / nie jem</summary>
@@ -267,10 +323,11 @@
             <template x-for="r in nState.recipes" :key="r.id">
                 <div class="n-rcard" :class="{off: !!prefsEdit.dislike_recipes[r.id] || (!r.available && !r.excluded.startsWith('Nie lubisz tego'))}">
                     <div class="n-rtop">
-                        <b x-text="r.name"></b> <small x-text="nState.meal_labels[r.meal] + ' · ' + r.fridge_days + ' dni' + (r.freezable ? ' · ❄' : '') + (r.cold ? ' · na zimno' : '')"></small>
+                        <b x-text="r.name"></b> <small x-show="r.mine" title="Przepis z generatora">🤖</small> <small x-text="nState.meal_labels[r.meal] + ' · ' + r.fridge_days + ' dni' + (r.freezable ? ' · ❄' : '') + (r.cold ? ' · na zimno' : '')"></small>
                         <button type="button" class="n-thumb" :class="{on: r.id in prefsEdit.dislike_recipes}" @click="nToggleRecipe(r.id)" title="Nie lubię tego przepisu">👎</button>
                     </div>
                     <div class="sub" x-text="r.ingredients.join(', ')"></div>
+                    <a href="#" class="sub" x-show="r.mine" @click.prevent="nRemoveRecipe(r.id)">usuń z moich przepisów</a>
                     <div class="sub" x-show="r.traits.length" x-text="'Cechy: ' + r.traits.map(t => nState.trait_labels[t].toLowerCase()).join(', ')"></div>
                     <div class="sub" x-show="!r.available && !(r.id in prefsEdit.dislike_recipes)" style="color:#b36b00" x-text="r.excluded"></div>
                     <div class="sub" x-show="r.swaps.length" x-text="'Zamiana: ' + r.swaps.map(s => s[0] + ' → ' + s[1]).join(', ')"></div>

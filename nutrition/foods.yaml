@@ -63,7 +63,7 @@ sol:               {name: Sól, kcal: 0, protein: 0, fat: 0, carbs: 0, sodium_mg
 papryka_slodka:    {name: Papryka słodka mielona, kcal: 282, protein: 14.1, fat: 12.9, carbs: 54.0, sodium_mg: 68, potassium_mg: 2280, category: Przyprawy i tłuszcze}
 papryka_wedzona:   {name: Papryka wędzona mielona, kcal: 282, protein: 14.1, fat: 12.9, carbs: 54.0, sodium_mg: 68, potassium_mg: 2280, category: Przyprawy i tłuszcze}
 kmin_rzymski:      {name: Kmin rzymski, kcal: 375, protein: 17.8, fat: 22.3, carbs: 44.2, sodium_mg: 168, potassium_mg: 1788, category: Przyprawy i tłuszcze}
-curry:             {name: "Curry (przyprawa, bez soli)", kcal: 325, protein: 14.3, fat: 14.0, carbs: 55.8, sodium_mg: 52, potassium_mg: 1170, category: Przyprawy i tłuszcze}
+curry:             {name: "Curry łagodne (przyprawa, bez soli)", kcal: 325, protein: 14.3, fat: 14.0, carbs: 55.8, sodium_mg: 52, potassium_mg: 1170, category: Przyprawy i tłuszcze, note: "łagodne – nie „hot”"}
 oregano:           {name: Oregano suszone, kcal: 265, protein: 9.0, fat: 4.3, carbs: 68.9, sodium_mg: 25, potassium_mg: 1260, category: Przyprawy i tłuszcze}
 majeranek:         {name: Majeranek suszony, kcal: 271, protein: 12.7, fat: 7.0, carbs: 60.6, sodium_mg: 77, potassium_mg: 1522, category: Przyprawy i tłuszcze}
 cynamon:           {name: Cynamon, kcal: 247, protein: 4.0, fat: 1.2, carbs: 80.6, sodium_mg: 10, potassium_mg: 431, category: Przyprawy i tłuszcze}

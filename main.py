@@ -18,7 +18,7 @@ import store
 import sync
 from pydantic import BaseModel, ConfigDict, Field
 
-from nutrition import catalog, prefs, service
+from nutrition import catalog, finder, prefs, proposals, service
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("biegam")
@@ -217,6 +217,7 @@ class OutIn(_Body):
     kcal: float
     spread: bool = True
     note: str = ""
+    sodium_mg: float | None = None
 
 
 class OutDeleteIn(_Body):
@@ -271,7 +272,7 @@ def nutrition_eat(body: EatIn, authorization: str = Header(None)):
 def nutrition_out(body: OutIn, authorization: str = Header(None)):
     email = _user(authorization)
     return _nutrition(service.add_out, email, date.today(), body.date, body.meal, body.name, body.kcal,
-                      body.spread, body.note)
+                      body.spread, body.note, body.sodium_mg)
 
 
 @app.post("/api/nutrition/out/delete")
@@ -286,6 +287,58 @@ def nutrition_freezer_remove(body: FreezerRemoveIn, authorization: str = Header(
     email = _user(authorization)
     _nutrition(service.freezer_remove, email, body.id, body.reason)
     return {"freezer": service.freezer_list(email, date.today())}
+
+
+class ProposeIn(_Body):
+    wish: str = ""
+    meal: str = "any"
+
+
+class ProposalIn(_Body):
+    id: int
+    reason: str = ""
+
+
+class RecipeRemoveIn(_Body):
+    id: str
+
+
+class LookupIn(_Body):
+    query: str
+    refresh: bool = False
+
+
+@app.post("/api/nutrition/propose")
+def nutrition_propose(body: ProposeIn, authorization: str = Header(None)):
+    email = _user(authorization)
+    return {"proposals": _nutrition(proposals.generate, email, body.wish, body.meal)}
+
+
+@app.post("/api/nutrition/proposal/accept")
+def nutrition_proposal_accept(body: ProposalIn, authorization: str = Header(None)):
+    email = _user(authorization)
+    _nutrition(proposals.accept, email, body.id)
+    return service.state(email, date.today())
+
+
+@app.post("/api/nutrition/proposal/reject")
+def nutrition_proposal_reject(body: ProposalIn, authorization: str = Header(None)):
+    email = _user(authorization)
+    _nutrition(proposals.reject, email, body.id, body.reason)
+    return {"proposals": proposals.listing(email)}
+
+
+@app.post("/api/nutrition/recipe/remove")
+def nutrition_recipe_remove(body: RecipeRemoveIn, authorization: str = Header(None)):
+    email = _user(authorization)
+    _nutrition(proposals.remove, email, body.id)
+    return service.state(email, date.today())
+
+
+@app.post("/api/nutrition/lookup")
+def nutrition_lookup(body: LookupIn, authorization: str = Header(None)):
+    email = _user(authorization)
+    return _nutrition(finder.lookup, email, body.query, body.refresh)
 
 
 @app.post("/api/logout")

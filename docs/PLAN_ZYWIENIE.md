@@ -116,7 +116,7 @@ kliknięcie, żadnych formularzy do wypełniania.
 Cechy („Rodzaje jedzenia”): pikantne, owoce morza, ryby, mięso, drób,
 wieprzowina, wołowina, nabiał z laktozą, gluten, orzechy, strączki, grzyby,
 kokos. Produkty mają je w `foods.yaml` (`traits`), a cechy całego dania
-(np. pikantne: chili, curry) są w przepisie. W Etapie 4 trafią też do
+(pikantne – tylko dania naprawdę ostre, z chili czy cayenne; obecne przepisy są łagodne) są w przepisie. W Etapie 4 trafią też do
 generatora propozycji.
 
 ## Plan na 3 dni i lista zakupów (Etap 3)
@@ -203,7 +203,7 @@ MyFitnessPal nie ma publicznego API. Spożycie zapisujemy u siebie:
 
 API: `POST /api/nutrition/plan` (to samo logowanie co `/api/analyze`, ta sama
 blokada „jedna analiza naraz”), `GET/POST /api/nutrition/prefs`.
-Zależności: dochodzi tylko `PyYAML`.
+Zależności: dochodzi tylko `PyYAML` (Etap 4: `anthropic`).
 
 ## Etap 4 – zostaje, odpada
 
@@ -216,10 +216,10 @@ Zależności: dochodzi tylko `PyYAML`.
     listę produktów z `foods.yaml`, zasady DASH i wymogi pudełkowe
     (mikrofala, 3–4 dni, mrożenie). Zwraca 3 propozycje naraz.
   - **Wartości odżywcze liczy nasz silnik z `foods.yaml`, nie model.**
-    Propozycja, która przekracza sód albo nie trzyma ~1000 kcal po
-    przeliczeniu, jest odrzucana albo oznaczona. Produkt spoza bazy jest
-    oznaczony „⚠ do uzupełnienia” i przepis nie wejdzie do rotacji, dopóki
-    produkt nie trafi do bazy.
+    Gramatury skalujemy do 1000 kcal; propozycja z sodem > 750 mg na
+    1000 kcal albo z czymś, czego nie lubisz, dostaje ⚠ i nie da się jej
+    przyjąć. Produktów spoza bazy model w ogóle nie może wybrać (schemat
+    JSON ma listę id z `foods.yaml`).
   - Przeglądasz karty propozycji: ✅ „biorę” (trafia do Twoich przepisów,
     w bazie SQLite, bo kod na serwerze jest tylko do odczytu), 👎 „nie”
     (opcjonalnie z powodem, który trafia do kolejnych zapytań), 🔁 „jeszcze raz”.
@@ -271,6 +271,19 @@ Zależności: dochodzi tylko `PyYAML`.
    per użytkownik. Nadwyżka „na mieście” obniża tylko następny plan, najwyżej
    o 10% dziennie; resztę odpuszczamy.
 4. Etap 4: generator propozycji przepisów i szukacz „na mieście” (Claude
-   API), przeglądanie i akceptacja.
+   API), przeglądanie i akceptacja. ✅ (testy z atrapą API)
+   - `nutrition/claude.py`: model `claude-opus-5-5`, fallback po odmowie
+     (beta `server-side-fallback`: gdy model odmówi, serwer API sam pyta
+     drugi model), limit 30 wywołań dziennie na użytkownika, timeout 150 s
+     (gunicorn ma 180 s).
+   - `nutrition/proposals.py`: strukturalne wyjście JSON, przeliczanie
+     naszym silnikiem; przyjęte przepisy w tabeli `user_recipes` jako `u<id>`,
+     od razu w rotacji, z notatkami i „nie lubię” jak przepisy z repo; można
+     je usunąć z rotacji (zapisane plany zostają).
+   - `nutrition/finder.py`: wyszukiwanie w sieci (`web_search`) i wynik przez
+     narzędzie `report_nutrition`; pamięć w tabeli `out_lookup`; sód z
+     szukacza trafia też do wpisu „na mieście”.
+   - Wdrożenie: `ANTHROPIC_API_KEY=...` w `/etc/biegam.env` (root, 600),
+     usługa ma `EnvironmentFile=-/etc/biegam.env`, zależność `anthropic`.
 
 Każdy etap to osobny commit z testami; CI jak dotąd.

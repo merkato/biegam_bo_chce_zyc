@@ -38,8 +38,8 @@ class Prefs(BaseModel):
     recipe_notes: dict[str, str] = {}
     general_notes: str = Field(default="", max_length=2000)
 
-    def unknown_ids(self) -> list[str]:
-        foods, recipes = catalog.foods(), catalog.recipes()
+    def unknown_ids(self, recipes: dict[str, Recipe] | None = None) -> list[str]:
+        foods, recipes = catalog.foods(), recipes if recipes is not None else catalog.recipes()
         bad = [f for f in (*self.dislike_foods, *self.never_foods) if f not in foods]
         bad += [r for r in (*self.dislike_recipes, *self.recipe_notes) if r not in recipes]
         return bad
@@ -48,7 +48,7 @@ class Prefs(BaseModel):
 def load(email: str) -> Prefs:
     """Preferencje z bazy; wpisy o usuniętych produktach/przepisach pomijamy po cichu."""
     p = Prefs.model_validate(store.get_meta(email, META_KEY, {}) or {})
-    foods, recipes = catalog.foods(), catalog.recipes()
+    foods, recipes = catalog.foods(), catalog.recipes_for(email)
     return Prefs(
         dislike_foods={k: v for k, v in p.dislike_foods.items() if k in foods},
         never_foods={k: v for k, v in p.never_foods.items() if k in foods},
@@ -60,7 +60,7 @@ def load(email: str) -> Prefs:
 
 
 def save(email: str, prefs: Prefs) -> None:
-    bad = prefs.unknown_ids()
+    bad = prefs.unknown_ids(catalog.recipes_for(email))
     if bad:
         raise ValueError(f"Nieznane produkty lub przepisy: {', '.join(sorted(bad))}")
     store.set_meta(email, META_KEY, prefs.model_dump())
@@ -127,6 +127,7 @@ def traits_of(c: Choice) -> list[str]:
     return [t for t in TRAIT_LABELS if t in out]
 
 
-def choices(prefs: Prefs) -> list[Choice]:
+def choices(prefs: Prefs, recipes: dict[str, Recipe] | None = None) -> list[Choice]:
     """Wszystkie przepisy (także wykluczone – z powodem, żeby UI mógł je pokazać)."""
-    return [apply(rid, r, prefs) for rid, r in catalog.recipes().items()]
+    recipes = recipes if recipes is not None else catalog.recipes()
+    return [apply(rid, r, prefs) for rid, r in recipes.items()]

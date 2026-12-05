@@ -86,6 +86,22 @@ CREATE TABLE IF NOT EXISTS freezer (
     data           TEXT NOT NULL         -- JSON: name, meal, kcal, per_kcal, gone_reason
 );
 CREATE INDEX IF NOT EXISTS ix_freezer ON freezer(email, status);
+CREATE TABLE IF NOT EXISTS user_recipes (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    email       TEXT NOT NULL,
+    status      TEXT NOT NULL,           -- proposed / accepted / rejected / removed
+    data        TEXT NOT NULL,           -- JSON: recipe (schemat Recipe), why, issues, wish
+    note        TEXT NOT NULL DEFAULT '',-- powód „nie” (trafia do kolejnych zapytań)
+    created_at  REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_user_recipes ON user_recipes(email, status);
+CREATE TABLE IF NOT EXISTS out_lookup (
+    email       TEXT NOT NULL,
+    qkey        TEXT NOT NULL,           -- zapytanie po normalizacji (małe litery, pojedyncze spacje)
+    data        TEXT NOT NULL,           -- JSON: wartości, źródło, official
+    created_at  REAL NOT NULL,
+    PRIMARY KEY (email, qkey)
+);
 CREATE TABLE IF NOT EXISTS meta (
     scope  TEXT NOT NULL,                -- e-mail albo '*' dla całej aplikacji
     key    TEXT NOT NULL,
@@ -423,3 +439,54 @@ def remove_freezer(email: str, portion_id: int, reason: str) -> bool:
         data = {**json.loads(row["data"]), "gone_reason": reason}
         db.execute("UPDATE freezer SET status='gone', data=? WHERE email=? AND id=?", (json.dumps(data), email, portion_id))
     return True
+
+
+# --- przepisy od generatora i szukacz „na mieście” ------------------------------
+
+def _user_recipe_row(r) -> dict:
+    return {**json.loads(r["data"]), "id": r["id"], "status": r["status"], "note": r["note"],
+            "created_at": r["created_at"]}
+
+
+def load_user_recipes(email: str, statuses: tuple[str, ...] = ("accepted",)) -> list[dict]:
+    with connect() as db:
+        rows = db.execute(f"SELECT * FROM user_recipes WHERE email=? AND status IN ({','.join('?' * len(statuses))}) "
+                          "ORDER BY id", (email, *statuses)).fetchall()
+    return [_user_recipe_row(r) for r in rows]
+
+
+def replace_proposals(email: str, items: list[dict]) -> list[int]:
+    """Nowa paczka propozycji zastępuje poprzednią (nieprzejrzane propozycje po prostu znikają)."""
+    now = time.time()
+    with connect() as db:
+        db.execute("DELETE FROM user_recipes WHERE email=? AND status='proposed'", (email,))
+        return [int(db.execute("INSERT INTO user_recipes(email, status, data, created_at) VALUES (?, 'proposed', ?, ?)",
+                               (email, json.dumps(x), now)).lastrowid) for x in items]
+
+
+def set_user_recipe_status(email: str, recipe_id: int, status: str, note: str = "",
+                           only_from: tuple[str, ...] = ("proposed",)) -> bool:
+    with connect() as db:
+        cur = db.execute(f"UPDATE user_recipes SET status=?, note=? WHERE email=? AND id=? "
+                         f"AND status IN ({','.join('?' * len(only_from))})", (status, note, email, recipe_id, *only_from))
+        return cur.rowcount > 0
+
+
+def get_lookup(email: str, qkey: str) -> dict | None:
+    with connect() as db:
+        row = db.execute("SELECT data FROM out_lookup WHERE email=? AND qkey=?", (email, qkey)).fetchone()
+    return json.loads(row["data"]) if row else None
+
+
+def save_lookup(email: str, qkey: str, data: dict) -> None:
+    with connect() as db:
+        db.execute("INSERT INTO out_lookup(email, qkey, data, created_at) VALUES (?, ?, ?, ?) "
+                   "ON CONFLICT(email, qkey) DO UPDATE SET data=excluded.data, created_at=excluded.created_at",
+                   (email, qkey, json.dumps(data), time.time()))
+
+
+def recent_lookups(email: str, limit: int = 10) -> list[dict]:
+    with connect() as db:
+        rows = db.execute("SELECT data FROM out_lookup WHERE email=? ORDER BY created_at DESC LIMIT ?",
+                          (email, limit)).fetchall()
+    return [json.loads(r["data"]) for r in rows]

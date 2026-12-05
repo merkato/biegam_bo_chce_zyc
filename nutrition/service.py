@@ -12,7 +12,7 @@ from datetime import date, timedelta
 
 import store
 
-from . import catalog, energy, planner, prefs
+from . import catalog, claude, energy, finder, planner, prefs, proposals
 from .schema import MEAL_LABELS, TRAIT_LABELS
 
 GOAL_META = "nutrition_goal"
@@ -129,7 +129,7 @@ def make_plan(email: str, today: date, start: date, day_types: list[str], breakf
     stock = freezer_stock(email, start) if use_freezer else []
     plans = load_plans(email)
     used = last_used([p for p in plans if p["start"] != key])
-    all_choices = prefs.choices(prefs.load(email))
+    all_choices = prefs.choices(prefs.load(email), catalog.recipes_for(email))
     by_id = {c.id: c for c in all_choices}
 
     bf = [_choice(by_id, r, True) for r in (breakfasts or []) if r][:2]
@@ -216,7 +216,7 @@ def tick(email: str, day: str, meal: str, on: bool) -> None:
 
 
 def add_out(email: str, today: date, day: str, meal: str, name: str, kcal: float,
-            spread: bool = True, note: str = "") -> dict:
+            spread: bool = True, note: str = "", sodium_mg: float | None = None) -> dict:
     """Wpis „na mieście”. meal = posiłek, który zastępuje, albo 'extra' (dodatkowo)."""
     _check_slot(day, meal)
     name = name.strip()
@@ -224,6 +224,8 @@ def add_out(email: str, today: date, day: str, meal: str, name: str, kcal: float
         raise ValueError("Podaj nazwę (do 120 znaków).")
     if not 0 < kcal <= 5000:
         raise ValueError("Kalorie: od 1 do 5000 kcal.")
+    if sodium_mg is not None and not 0 <= sodium_mg <= 20000:
+        raise ValueError("Sód: od 0 do 20000 mg.")
     replaced = 0.0
     plan = plan_for_day(load_plans(email), day)
     if meal != "extra":
@@ -239,6 +241,8 @@ def add_out(email: str, today: date, day: str, meal: str, name: str, kcal: float
     surplus = round(kcal - replaced)
     data = {"name": name, "kcal": round(kcal), "replaced_kcal": round(replaced), "surplus": surplus,
             "spread": bool(spread) and surplus > 0, "note": note.strip(), "applied_plan": None}
+    if sodium_mg is not None:
+        data["sodium_mg"] = round(sodium_mg)
     entry_id = store.add_log(email, day, meal, "out", data)
     return {"id": entry_id, **data, "message": out_message(email, today, surplus, data["spread"])}
 
@@ -274,7 +278,7 @@ def _recipe_card(c: prefs.Choice) -> dict:
             "swaps": [[foods[a].name, foods[b].name] for a, b in c.swaps], "note": c.note,
             "fridge_days": r.fridge_days, "freezable": r.freezable, "cold": r.microwave_tip is None,
             "ingredients": [foods[f].name for f in c.ingredients],
-            "traits": prefs.traits_of(c),
+            "traits": prefs.traits_of(c), "mine": c.id.startswith(catalog.USER_PREFIX),
             "per_1000": {"protein": round(per.protein), "sodium_mg": round(per.sodium_mg),
                          "potassium_mg": round(per.potassium_mg)}}
 
@@ -341,7 +345,7 @@ def state(email: str, today: date, plan_start: str | None = None) -> dict:
         "limits": {"sodium_max_mg": cfg.limits.sodium_max_mg, "potassium_min_mg": cfg.limits.potassium_min_mg},
         "meal_labels": MEAL_LABELS, "slot_labels": SLOT_LABELS, "trait_labels": TRAIT_LABELS,
         "prefs": p.model_dump(),
-        "recipes": [_recipe_card(c) for c in prefs.choices(p)],
+        "recipes": [_recipe_card(c) for c in prefs.choices(p, catalog.recipes_for(email))],
         "foods": [{"id": k, "name": f.name, "category": f.category} for k, f in sorted(foods.items(), key=lambda x: x[1].name)],
         "default_start": start.isoformat(),
         "default_day_types": planner.default_day_types(
@@ -350,6 +354,9 @@ def state(email: str, today: date, plan_start: str | None = None) -> dict:
         "default_days": cfg.plan.days,
         "default_main_pots": planner.default_main_pots(len(freezer_stock(email, start))),
         "freezer": freezer_list(email, today),
+        "ai": claude.enabled(),
+        "proposals": proposals.listing(email),
+        "lookups": finder.recent(email),
         "last_used": last_used(plans),
         "plans": [{"start": x["start"], "days": len(x["days"])} for x in plans],
         "plan": plan,

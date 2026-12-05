@@ -10,7 +10,8 @@ function nutritionMixin() {
     return {
         tab: 'dash', session: '', nState: null, nBusy: false, nErr: '', nMsg: '',
         gen: { start: '', days: 3, types: [], breakfasts: ['', ''], mainPots: 2, mains: ['', '', ''], freeze: '', useFreezer: true },
-        outForm: { name: '', kcal: '', date: '', meal: 'lunch', spread: true },
+        outForm: { name: '', kcal: '', date: '', meal: 'lunch', spread: true, sodium_mg: null, note: '' },
+        lookup: null, nAiBusy: '', propForm: { meal: 'any', wish: '' }, rejectWhy: {},
         goalForm: { mode: 'garmin', rate: 0.1 },
         prefsEdit: { dislike_foods: {}, never_foods: {}, dislike_traits: {}, dislike_recipes: {}, recipe_notes: {}, general_notes: '' },
         newPref: { food: '', kind: 'dislike_foods', reason: '' },
@@ -138,9 +139,46 @@ function nutritionMixin() {
             await this.nRun(async () => {
                 const r = await this.nApi('/api/nutrition/out', { ...this.outForm, kcal: Number(this.outForm.kcal) });
                 this.nMsg = r.message;
-                this.outForm.name = ''; this.outForm.kcal = '';
+                this.outForm.name = ''; this.outForm.kcal = ''; this.outForm.sodium_mg = null; this.outForm.note = ''; this.lookup = null;
                 await this.nLoad(this.nState.plan && this.nState.plan.start);
             });
+        },
+        async nAi(kind, fn) {
+            this.nAiBusy = kind; this.nErr = '';
+            try { return await fn(); } catch (e) { this.nErr = e.message; } finally { this.nAiBusy = ''; }
+        },
+        async nLookup(refresh) {
+            await this.nAi('lookup', async () => {
+                const r = await this.nApi('/api/nutrition/lookup', { query: this.outForm.name, refresh: !!refresh });
+                this.nUseLookup(r);
+            });
+        },
+        nUseLookup(x) {
+            this.lookup = x;
+            this.outForm.name = x.query; this.outForm.kcal = x.kcal; this.outForm.sodium_mg = x.sodium_mg;
+            if (!this.outForm.note) this.outForm.note = x.name;
+        },
+        async nPropose() {
+            await this.nAi('propose', async () => {
+                const r = await this.nApi('/api/nutrition/propose', this.propForm);
+                this.nState.proposals = r.proposals; this.rejectWhy = {};
+            });
+        },
+        async nAccept(id) {
+            await this.nRun(async () => {
+                this.nApply(await this.nApi('/api/nutrition/proposal/accept', { id }));
+                this.nMsg = 'Przepis dodany – wchodzi do rotacji przy następnym planie.';
+            });
+        },
+        async nReject(id) {
+            await this.nRun(async () => {
+                const r = await this.nApi('/api/nutrition/proposal/reject', { id, reason: this.rejectWhy[id] || '' });
+                this.nState.proposals = r.proposals;
+            });
+        },
+        async nRemoveRecipe(id) {
+            if (!confirm('Usunąć ten przepis z rotacji? Zapisane plany zostają.')) return;
+            await this.nRun(async () => this.nApply(await this.nApi('/api/nutrition/recipe/remove', { id })));
         },
         async nDelOut(id) {
             await this.nRun(async () => {

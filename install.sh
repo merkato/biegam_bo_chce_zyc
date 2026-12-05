@@ -55,6 +55,9 @@ After=network.target
 User=$APP_USER
 Group=$APP_USER
 WorkingDirectory=$APP_DIR
+# Klucz Claude API (Etap 4 żywienia): ANTHROPIC_API_KEY=... w /etc/biegam.env (root, chmod 600).
+# Minus = plik opcjonalny; bez niego generator przepisów i szukacz są ukryte.
+EnvironmentFile=-/etc/biegam.env
 ExecStart=$APP_DIR/venv/bin/python -m gunicorn -w 1 -k uvicorn.workers.UvicornWorker main:app --bind [::]:8000 --timeout 180 --access-logfile -
 Restart=always
 RestartSec=5
@@ -77,4 +80,8 @@ echo "--------------------------------------------------------"
 echo "Aplikacja nasłuchuje lokalnie na porcie 8000."
 echo "Aby sprawdzić status działania, wpisz: systemctl status garmin"
 echo "Teraz wystarczy podpiąć ten port pod domenę w panelu mikr.us!"
+if [ ! -f /etc/biegam.env ]; then
+  echo "ℹ️  Propozycje przepisów od Claude: wpisz ANTHROPIC_API_KEY=... do /etc/biegam.env,"
+  echo "   potem: chmod 600 /etc/biegam.env; systemctl restart garmin"
+fi
 echo "--------------------------------------------------------"

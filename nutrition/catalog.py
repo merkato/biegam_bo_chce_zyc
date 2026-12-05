@@ -9,6 +9,8 @@ from pathlib import Path
 
 import yaml
 
+import store
+
 from .schema import Config, Food, Recipe
 
 ROOT = Path(__file__).parent
@@ -42,6 +44,24 @@ def recipes() -> dict[str, Recipe]:
             raise ValueError(f"{path.name}: produkty spoza foods.yaml: {sorted(missing)}")
         out[path.stem] = r
     return out
+
+
+USER_PREFIX = "u"                    # id przepisów przyjętych z generatora: u<numer>
+
+
+def user_recipes(email: str) -> dict[str, Recipe]:
+    """Przepisy przyjęte z generatora (w bazie, bo kod na serwerze jest tylko do odczytu)."""
+    known = foods()
+    out = {}
+    for row in store.load_user_recipes(email):
+        r = Recipe.model_validate(row["recipe"])
+        if set(r.ingredients) <= set(known):
+            out[f"{USER_PREFIX}{row['id']}"] = r
+    return out
+
+
+def recipes_for(email: str) -> dict[str, Recipe]:
+    return {**recipes(), **user_recipes(email)}
 
 
 @dataclass(frozen=True)
