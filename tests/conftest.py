@@ -73,6 +73,18 @@ def run_params(act_id: int, drift_pct: float = 3.0) -> dict:
             "avg_hr": float(np.mean([r[1] for r in rows])), "avg_speed": float(np.mean([r[2] for r in rows]))}
 
 
+# kcal/min: wędrówka 2 h = 600 kcal (trening), marsz 1 h = 240 (poniżej progu 300),
+# rowerek 45 min = 360 (trening); do wydatku liczą się wszystkie typy, także pomijane w analizach.
+KCAL_PER_MIN = {"running": 11, "hiking": 5, "walking": 4, "indoor_cycling": 8,
+                "strength_training": 6, "cycling": 10, "track_running": 12}
+NEAT_KCAL, BMR_KCAL = 450, 1750      # kroki w zwykły dzień, BMR
+
+
+def no_watch(d: date) -> bool:
+    """Dni bez zegarka: Garmin zapisuje wtedy samo BMR (0 kcal aktywnych)."""
+    return d.toordinal() % 23 == 0
+
+
 def other_activities(d: date) -> list[dict]:
     """Treningi inne niż bieg (id = ordinal*10 + 5..8, żeby nie kolidowały z biegami).
 
@@ -83,6 +95,7 @@ def other_activities(d: date) -> list[dict]:
     base = lambda k, t, hr, mx, dur: {
         "activityId": o * 10 + k, "activityType": {"typeKey": t}, "startTimeLocal": f"{d} 17:00:00",
         "averageHR": hr, "maxHR": mx, "duration": dur, "movingDuration": dur, "averageSpeed": 1.3,
+        "calories": dur / 60 * KCAL_PER_MIN[t],
         "aerobicTrainingEffect": 2.0, "anaerobicTrainingEffect": 0.0}
     if r in (1, 8):
         return [base(5, "hiking", 112.0, 165.0 if o % 28 == 1 else 135.0, 7200)]
@@ -115,6 +128,7 @@ class FakeAccount:
         self.rate_limit = False
         self.hrv_format = "ok"
         self.drift_pct = 3.0          # dryf tętna w szczegółach biegu
+        self.weight_goal = 80.0       # waga docelowa w Garmin Connect (kg) albo None
 
     def kinds(self):
         return [c[0] for c in self.calls]
@@ -141,6 +155,9 @@ class FakeGarmin:
     # --- aktywności ---
     def get_activities_by_date(self, a, b):
         self._call("acts", a, b)
+        return self._activities(a, b)
+
+    def _activities(self, a, b):
         out = []
         for d in _days(a, b):
             out.extend(other_activities(d))
@@ -156,6 +173,7 @@ class FakeGarmin:
                     "duration": p["dur"] + 60, "movingDuration": p["dur"],
                     "averageSpeed": p["avg_speed"], "averageGradeAdjustedSpeed": p["avg_speed"],
                     "averagePower": 230, "vO2MaxValue": round(true_vdot(d) + 2),
+                    "calories": p["dur"] / 60 * KCAL_PER_MIN["running"],
                     "aerobicTrainingEffect": 3.0, "anaerobicTrainingEffect": 0.5,
                 })
         return out
@@ -187,6 +205,22 @@ class FakeGarmin:
         rows = [{"calendarDate": str(d), "weight": (84.0 + (TODAY - d).days * 0.02) * 1000,
                  "bodyFat": 24.0, "muscleMass": 35000} for d in _days(a, b) if d.toordinal() % 2 == 0]
         return {"dateWeightList": rows}
+
+    def get_calories_daily(self, a, b):
+        self._call("calories", a, b)
+        workouts: dict[str, float] = {}
+        for act in self._activities(a, b):
+            day = act["startTimeLocal"][:10]
+            workouts[day] = workouts.get(day, 0) + act["calories"]
+        return [{"calendarDate": str(d), "resting": BMR_KCAL,
+                 "active": 0 if no_watch(d) else NEAT_KCAL + workouts.get(str(d), 0)}
+                for d in _days(a, b)]
+
+    def get_weight_goal(self, a, b):
+        self._call("weight_goal", a, b)
+        if self.acc.weight_goal is None:
+            return []
+        return [{"goalType": "WEIGHT_GRAMS", "goalValue": self.acc.weight_goal * 1000}]
 
     def get_race_predictions(self, a, b, _type):
         self._call("pred", a, b)

@@ -67,6 +67,7 @@ DAILY_GROUPS = {
     "rhr": ("rhr",),
     "weight": ("weight", "body_fat", "muscle_mass"),
     "pred": ("pred_5k", "pred_10k", "pred_hm"),
+    "energy": ("kcal_active", "kcal_bmr"),   # wydatek dzienny z Garmina (suma = całkowity)
 }
 DAILY_COLUMNS = tuple(c for cols in DAILY_GROUPS.values() for c in cols)
 

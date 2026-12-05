@@ -16,6 +16,7 @@ import garmin_session as gs
 import metrics
 import store
 import sync
+from nutrition import energy
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("biegam")
@@ -93,6 +94,7 @@ def _analyze(email: str, password: str, start: date, end: date, user_hr_rest, us
 
     # 1) dociągnij braki do bazy, 2) licz wyłącznie z bazy
     sync.sync_range(gw, email, warm_start, end, daily_start, report)
+    sync.sync_nutrition(gw, email, energy.WINDOW_DAYS, report)
 
     def get_derived(ids: list[int], max_new: int | None = None) -> list[dict | None]:
         """Wyniki z biegów (bloki, dryf, MMP): z bazy, a brakujące liczone raz ze szczegółów."""
@@ -137,5 +139,28 @@ def _analyze(email: str, password: str, start: date, end: date, user_hr_rest, us
         log.info("Analiza %s..%s: %d zapytań do Garmina%s", start, end, report.calls,
                  " (częściowa)" if report.partial else "")
 
+    result["energy"] = _energy_summary(email)
     result["sync"] = {"calls": report.calls, "partial": report.partial, "notes": report.notes}
     return result
+
+
+def _energy_summary(email: str) -> dict | None:
+    """Wydatek energii i cel (moduł żywieniowy). Błąd tutaj nie psuje dashboardu."""
+    today = date.today()
+    first = (today - timedelta(days=energy.WINDOW_DAYS)).isoformat()
+    try:
+        s = energy.summary(
+            daily_rows=store.load_daily(email, first, today.isoformat()),
+            activities=store.load_activities(email, first, today.isoformat()),
+            goal_weight=store.get_meta(email, "weight_goal"),
+            today=today,
+        )
+    except Exception:
+        log.exception("Nie udało się policzyć wydatku energii")
+        return None
+    if s:
+        e, g, t = s["expenditure"], s["goal"], s["targets"]
+        log.info("Energia: baza %s kcal (%d dni), trening %s kcal (%d dni), BMR %s; waga %s, cel %s -> %s / %s kcal",
+                 e["base"]["kcal"], e["base"]["days"], e["training"]["kcal"], e["training"]["days"],
+                 e["bmr_kcal"], g["weight"], g["goal_weight"], t["base"], t["training"])
+    return s

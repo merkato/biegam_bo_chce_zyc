@@ -4,8 +4,9 @@
   dociągamy tylko brakujący początek i świeży koniec,
 - HRV i tętno spoczynkowe: zapytania zakresowe (HRV po 28 dni, RHR do roku),
   każdy dzień raz; ostatnie RECENT_DAYS dni odświeżamy, bo mogą się zmienić,
-- waga/skład ciała i prognozy biegowe Garmina: zakresowo (do roku na raz),
+- waga/skład ciała, prognozy biegowe i wydatek energii: zakresowo (do roku na raz),
 - profil (data urodzenia, wzrost, płeć): raz na PROFILE_REFRESH_S,
+- waga docelowa z Garmin Connect: raz na GOAL_REFRESH_S,
 - szczegóły aktywności: raz na zawsze.
 """
 import logging
@@ -24,6 +25,7 @@ HRV_CHUNK_DAYS = 28
 RHR_CHUNK_DAYS = 365
 YEAR_CHUNK_DAYS = 365
 PROFILE_REFRESH_S = 7 * 24 * 3600
+GOAL_REFRESH_S = 24 * 3600
 DAY = timedelta(days=1)
 
 
@@ -47,10 +49,29 @@ def sync_range(gw: Gateway, email: str, start: date, end: date, daily_start: dat
         _sync_daily(gw, email, "hrv", daily_start, end, HRV_CHUNK_DAYS, _fetch_hrv)
         _sync_daily(gw, email, "weight", daily_start, end, YEAR_CHUNK_DAYS, _fetch_weight)
         _sync_daily(gw, email, "pred", daily_start, end, YEAR_CHUNK_DAYS, _fetch_pred)
+        _sync_daily(gw, email, "energy", daily_start, end, YEAR_CHUNK_DAYS, _fetch_energy)
         _sync_profile(gw, email)
     except BudgetExceeded:
         report.partial = True
         report.notes.append("Limit zapytań na jedną analizę wyczerpany – reszta danych dociągnie się przy następnej.")
+    finally:
+        report.calls = gw.calls
+
+
+def sync_nutrition(gw: Gateway, email: str, window_days: int, report: SyncReport) -> None:
+    """Dane do modułu żywieniowego: ostatnie `window_days` dni aktywności, wydatku
+    energii i ważeń oraz waga docelowa. Gdy dashboard już je pobrał – zero zapytań."""
+    today = date.today()
+    start = today - timedelta(days=window_days)
+    try:
+        _sync_activities(gw, email, start, today)
+        _sync_daily(gw, email, "energy", start, today, YEAR_CHUNK_DAYS, _fetch_energy)
+        _sync_daily(gw, email, "weight", start, today, YEAR_CHUNK_DAYS, _fetch_weight)
+        _sync_weight_goal(gw, email)
+    except BudgetExceeded:
+        if not report.partial:       # komunikat o limicie wystarczy raz
+            report.notes.append("Część danych o wydatku energii dociągnie się przy następnym razie.")
+        report.partial = True
     finally:
         report.calls = gw.calls
 
@@ -223,6 +244,54 @@ def _fetch_pred(gw: Gateway, a: date, b: date) -> dict[str, dict]:
         if d and r.get("time10K"):
             out[d] = {"pred_5k": r.get("time5K"), "pred_10k": r.get("time10K"), "pred_hm": r.get("timeHalfMarathon")}
     return out
+
+
+def _fetch_energy(gw: Gateway, a: date, b: date) -> dict[str, dict]:
+    """Wydatek dzienny: aktywny + spoczynkowy (BMR), jedno zapytanie na zakres."""
+    rows = gw.call("get_calories_daily", a.isoformat(), b.isoformat()) or []
+    return {
+        r["calendarDate"]: {"kcal_active": r.get("active"), "kcal_bmr": r.get("resting")}
+        for r in rows
+        if r.get("calendarDate") and (r.get("active") is not None or r.get("resting") is not None)
+    }
+
+
+def _goal_kg(obj) -> float | None:
+    """Waga docelowa z odpowiedzi Garmina (format nieudokumentowany, szukamy ostrożnie)."""
+    if isinstance(obj, list):
+        for x in reversed(obj):          # przy kilku celach w zakresie – najnowszy
+            v = _goal_kg(x)
+            if v is not None:
+                return v
+        return None
+    if not isinstance(obj, dict):
+        return None
+    for key in ("goalValue", "weightGoal", "goalWeight"):
+        v = obj.get(key)
+        if isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0:
+            kg = v / 1000 if v > 1000 else float(v)   # Garmin trzyma wagę w gramach
+            return kg if 30 <= kg <= 250 else None
+    for v in obj.values():
+        if isinstance(v, (dict, list)):
+            found = _goal_kg(v)
+            if found is not None:
+                return found
+    return None
+
+
+def _sync_weight_goal(gw: Gateway, email: str) -> None:
+    if time.time() - store.get_meta(email, "weight_goal_at", 0) < GOAL_REFRESH_S:
+        return
+    today = date.today().isoformat()
+    try:
+        res = gw.call("get_weight_goal", today, today)
+    except (*FATAL, BudgetExceeded):
+        raise
+    except Exception:
+        log.warning("Nie udało się pobrać wagi docelowej", exc_info=True)
+        return
+    store.set_meta(email, "weight_goal", _goal_kg(res))
+    store.set_meta(email, "weight_goal_at", time.time())
 
 
 def _sync_profile(gw: Gateway, email: str) -> None:
