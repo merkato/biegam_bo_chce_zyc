@@ -93,6 +93,32 @@ def test_substitute_cannot_be_blocked_food():
     assert not c.available and "nie lubisz" in c.excluded
 
 
+def test_spicy_trait_excludes_whole_dish():
+    by_id = {c.id: c for c in prefs.choices(prefs.Prefs(dislike_traits={"pikantne": ""}))}
+    assert not by_id["chili-z-indykiem"].available and "pikantne" in by_id["chili-z-indykiem"].excluded
+    assert by_id["minestrone-z-fasola"].available
+
+
+def test_food_trait_swaps_or_excludes():
+    c = prefs.apply("chili-z-indykiem", RECIPES["chili-z-indykiem"], prefs.Prefs(dislike_traits={"straczki": ""}))
+    assert not c.available and "strączki" in c.excluded            # zamiennik fasoli to też fasola
+    c = prefs.apply("chili-z-indykiem", RECIPES["chili-z-indykiem"], prefs.Prefs(dislike_traits={"mieso": ""}))
+    assert not c.available                                          # indyk -> kurczak, nadal mięso
+    by_id = {c.id: c for c in prefs.choices(prefs.Prefs(dislike_traits={"owoce_morza": "", "ryby": ""}))}
+    assert all(c.available for c in by_id.values())                 # na razie nic takiego w bazie
+
+
+def test_traits_of_dish():
+    by_id = {c.id: c for c in prefs.choices(prefs.Prefs())}
+    assert prefs.traits_of(by_id["chili-z-indykiem"]) == ["pikantne", "mieso", "drob", "straczki"]
+    assert "laktoza" in prefs.traits_of(by_id["owsianka-nocna-z-jablkiem"])
+
+
+def test_unknown_trait_is_rejected():
+    with pytest.raises(ValueError):
+        prefs.Prefs.model_validate({"dislike_traits": {"kolendra": ""}})
+
+
 def test_disliked_recipe_and_notes():
     p = prefs.Prefs(dislike_recipes={"jaglanka-kakaowa-z-bananem": "znudziła się"},
                     recipe_notes={"chili-z-indykiem": "dolać wody przy podgrzewaniu"})

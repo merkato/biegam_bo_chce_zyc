@@ -2,6 +2,7 @@ name: Curry z ciecierzycą, batatem i szpinakiem
 meal: lunch
 fridge_days: 4
 freezable: true
+traits: [pikantne]   # może być ostre (chili / curry)
 freezer_tip: Zamrażaj w pudełku od razu po wystudzeniu, do 3 miesięcy. Rozmrażaj w lodówce przez noc.
 microwave_tip: Przykryj i podgrzewaj 2–3 min na 800 W, w połowie przemieszaj.
 ingredients:   # gramy na ok. 1000 kcal (produkty suche przed gotowaniem)

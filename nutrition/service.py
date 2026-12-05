@@ -13,7 +13,7 @@ from datetime import date, timedelta
 import store
 
 from . import catalog, energy, planner, prefs
-from .schema import MEAL_LABELS
+from .schema import MEAL_LABELS, TRAIT_LABELS
 
 GOAL_META = "nutrition_goal"
 SLOTS = (*MEAL_LABELS, "extra")
@@ -274,6 +274,7 @@ def _recipe_card(c: prefs.Choice) -> dict:
             "swaps": [[foods[a].name, foods[b].name] for a, b in c.swaps], "note": c.note,
             "fridge_days": r.fridge_days, "freezable": r.freezable, "cold": r.microwave_tip is None,
             "ingredients": [foods[f].name for f in c.ingredients],
+            "traits": prefs.traits_of(c),
             "per_1000": {"protein": round(per.protein), "sodium_mg": round(per.sodium_mg),
                          "potassium_mg": round(per.potassium_mg)}}
 
@@ -338,7 +339,7 @@ def state(email: str, today: date, plan_start: str | None = None) -> dict:
         "goal_settings": goal_settings(email),
         "goal_modes": list(energy.GOAL_MODES), "reduce_rates": list(energy.REDUCE_RATES),
         "limits": {"sodium_max_mg": cfg.limits.sodium_max_mg, "potassium_min_mg": cfg.limits.potassium_min_mg},
-        "meal_labels": MEAL_LABELS, "slot_labels": SLOT_LABELS,
+        "meal_labels": MEAL_LABELS, "slot_labels": SLOT_LABELS, "trait_labels": TRAIT_LABELS,
         "prefs": p.model_dump(),
         "recipes": [_recipe_card(c) for c in prefs.choices(p)],
         "foods": [{"id": k, "name": f.name, "category": f.category} for k, f in sorted(foods.items(), key=lambda x: x[1].name)],

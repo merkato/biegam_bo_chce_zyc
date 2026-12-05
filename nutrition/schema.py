@@ -11,6 +11,17 @@ Category = Literal["Warzywa i owoce", "Mięso i nabiał", "Suche i sypkie", "Prz
 Meal = Literal["breakfast", "lunch", "dinner"]
 MEAL_LABELS = {"breakfast": "Śniadanie", "lunch": "Obiad", "dinner": "Kolacja"}
 
+# Cechy do „nie lubię”: część wynika ze składników (owoce morza, laktoza…),
+# część z dania jako całości (pikantne) – wtedy są w przepisie.
+Trait = Literal["pikantne", "owoce_morza", "ryby", "mieso", "drob", "wieprzowina", "wolowina",
+                "laktoza", "gluten", "orzechy", "straczki", "grzyby", "kokos"]
+TRAIT_LABELS = {
+    "pikantne": "Pikantne / ostre", "owoce_morza": "Owoce morza", "ryby": "Ryby",
+    "mieso": "Mięso (każde)", "drob": "Drób", "wieprzowina": "Wieprzowina", "wolowina": "Wołowina",
+    "laktoza": "Nabiał z laktozą", "gluten": "Gluten", "orzechy": "Orzechy",
+    "straczki": "Strączki (fasola, ciecierzyca, soczewica)", "grzyby": "Grzyby", "kokos": "Kokos",
+}
+
 
 class _Strict(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -30,6 +41,7 @@ class Food(_Strict):
     piece_g: float | None = Field(default=None, gt=0)      # masa jednej sztuki (cebula, papryka)
     piece_name: str | None = None                           # „szt.”, „ząbek”, „puszka”
     note: str | None = None                                 # np. „bez dodatku soli”
+    traits: list[Trait] = []                                # np. [mieso, drob]
 
 
 class Recipe(_Strict):
@@ -43,6 +55,7 @@ class Recipe(_Strict):
     freezer_tip: str | None = None
     microwave_tip: str | None = None              # None = jemy na zimno
     substitutes: dict[str, str] = {}              # składnik -> zamiennik (te same gramy)
+    traits: list[Trait] = []                      # cechy całego dania (np. pikantne)
 
     @model_validator(mode="after")
     def _check(self):

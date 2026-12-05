@@ -94,6 +94,9 @@ dislike_foods:                 # nie lubię: przepis dostaje zamiennik,
   seler_naciowy: "łykowaty"    # a bez zamiennika wypada z rotacji (powód opcjonalny)
 never_foods:                   # nie jem (alergia, nietolerancja): zamiennikiem
   orzechy_wloskie: ""          # nie może być inny zablokowany produkt
+dislike_traits:                # rodzaje jedzenia: produkt z cechą = „nie lubię”,
+  pikantne: ""                 # a cecha całego dania (pikantne) wyklucza przepis
+  owoce_morza: ""
 dislike_recipes:
   jaglanka-kakaowa-z-bananem: "znudziła się"
 recipe_notes:                  # adnotacje po zjedzeniu, widoczne na karcie przepisu
@@ -109,6 +112,12 @@ najwyżej 750 mg sodu na 1000 kcal, a najuboższy w potas zestaw przy
 W interfejsie: na karcie przepisu przyciski 👎 „nie lubię” i ✏️ „notatka”, a
 osobno lista składników do wykluczenia (podpowiedzi z `foods.yaml`). Jedno
 kliknięcie, żadnych formularzy do wypełniania.
+
+Cechy („Rodzaje jedzenia”): pikantne, owoce morza, ryby, mięso, drób,
+wieprzowina, wołowina, nabiał z laktozą, gluten, orzechy, strączki, grzyby,
+kokos. Produkty mają je w `foods.yaml` (`traits`), a cechy całego dania
+(np. pikantne: chili, curry) są w przepisie. W Etapie 4 trafią też do
+generatora propozycji.
 
 ## Plan na 3 dni i lista zakupów (Etap 3)
 

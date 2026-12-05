@@ -237,6 +237,14 @@
     <!-- PREFERENCJE -->
     <details class="card n-sec">
         <summary class="n-h">👎 Czego nie lubię / nie jem</summary>
+        <h4>Rodzaje jedzenia</h4>
+        <div class="n-traits">
+            <template x-for="(label, t) in nState.trait_labels" :key="t">
+                <button type="button" class="n-trait" :class="{on: t in prefsEdit.dislike_traits}" @click="nToggleTrait(t)" x-text="(t in prefsEdit.dislike_traits ? '👎 ' : '') + label"></button>
+            </template>
+        </div>
+        <p class="sub">Zaznaczone cechy: produkt dostaje zamiennik (jeśli przepis go ma), a danie bez zamiennika – albo całe pikantne – wypada z rotacji.</p>
+        <h4>Produkty</h4>
         <div class="n-gen">
             <div><label>Produkt</label>
                 <select x-model="newPref.food"><option value="">— wybierz —</option>
@@ -263,6 +271,7 @@
                         <button type="button" class="n-thumb" :class="{on: r.id in prefsEdit.dislike_recipes}" @click="nToggleRecipe(r.id)" title="Nie lubię tego przepisu">👎</button>
                     </div>
                     <div class="sub" x-text="r.ingredients.join(', ')"></div>
+                    <div class="sub" x-show="r.traits.length" x-text="'Cechy: ' + r.traits.map(t => nState.trait_labels[t].toLowerCase()).join(', ')"></div>
                     <div class="sub" x-show="!r.available && !(r.id in prefsEdit.dislike_recipes)" style="color:#b36b00" x-text="r.excluded"></div>
                     <div class="sub" x-show="r.swaps.length" x-text="'Zamiana: ' + r.swaps.map(s => s[0] + ' → ' + s[1]).join(', ')"></div>
                     <input x-show="r.id in prefsEdit.dislike_recipes" x-model="prefsEdit.dislike_recipes[r.id]" maxlength="100" placeholder="dlaczego? (opcjonalnie)">

@@ -7,6 +7,9 @@ jest tylko do odczytu, więc nie YAML w repo.
   zamiennika wypada z rotacji,
 - never_foods: nie jem (alergia, nietolerancja) -> tak samo, ale zamiennik
   nie może być innym zablokowanym produktem,
+- dislike_traits: cechy (pikantne, owoce morza, laktoza…) – produkt z taką
+  cechą traktujemy jak „nie lubię” (zamiennik albo wypada), a danie z taką
+  cechą (np. pikantne) wypada z rotacji,
 - dislike_recipes: przepis wypada z rotacji,
 - recipe_notes: adnotacje po zjedzeniu, pokazywane na karcie przepisu,
 - general_notes: wolny tekst (np. o produktach spoza bazy); w Etapie 4 trafi
@@ -21,7 +24,7 @@ from pydantic import BaseModel, ConfigDict, Field
 import store
 
 from . import catalog
-from .schema import Recipe
+from .schema import TRAIT_LABELS, Recipe, Trait
 
 META_KEY = "nutrition_prefs"
 
@@ -30,6 +33,7 @@ class Prefs(BaseModel):
     model_config = ConfigDict(extra="forbid")
     dislike_foods: dict[str, str] = {}
     never_foods: dict[str, str] = {}
+    dislike_traits: dict[Trait, str] = {}
     dislike_recipes: dict[str, str] = {}
     recipe_notes: dict[str, str] = {}
     general_notes: str = Field(default="", max_length=2000)
@@ -48,6 +52,7 @@ def load(email: str) -> Prefs:
     return Prefs(
         dislike_foods={k: v for k, v in p.dislike_foods.items() if k in foods},
         never_foods={k: v for k, v in p.never_foods.items() if k in foods},
+        dislike_traits=p.dislike_traits,
         dislike_recipes={k: v for k, v in p.dislike_recipes.items() if k in recipes},
         recipe_notes={k: v for k, v in p.recipe_notes.items() if k in recipes},
         general_notes=p.general_notes,
@@ -83,7 +88,13 @@ def apply(rid: str, recipe: Recipe, prefs: Prefs) -> Choice:
         reason = prefs.dislike_recipes[rid]
         c.excluded = "Nie lubisz tego przepisu" + (f" ({reason})" if reason else "") + "."
         return c
+    traits = set(prefs.dislike_traits)
+    dish = [t for t in recipe.traits if t in traits]
+    if dish:
+        c.excluded = f"Danie: {TRAIT_LABELS[dish[0]].lower()} (nie lubisz)."
+        return c
     blocked = set(prefs.dislike_foods) | set(prefs.never_foods)
+    blocked |= {fid for fid, f in foods.items() if traits & set(f.traits)}
     for fid in recipe.ingredients:
         if fid not in blocked:
             continue
@@ -93,10 +104,27 @@ def apply(rid: str, recipe: Recipe, prefs: Prefs) -> Choice:
             c.ingredients[sub] = c.ingredients.get(sub, 0) + grams
             c.swaps.append((fid, sub))
         else:
-            verb = "nie jesz" if fid in prefs.never_foods else "nie lubisz"
-            c.excluded = f"Zawiera: {foods[fid].name.lower()} ({verb}), brak zamiennika."
+            c.excluded = f"Zawiera: {foods[fid].name.lower()} ({_why(fid, prefs)}), brak zamiennika."
             return c
     return c
+
+
+def _why(fid: str, prefs: Prefs) -> str:
+    if fid in prefs.never_foods:
+        return "nie jesz"
+    if fid in prefs.dislike_foods:
+        return "nie lubisz"
+    t = next(t for t in catalog.foods()[fid].traits if t in prefs.dislike_traits)
+    return f"{TRAIT_LABELS[t].lower()} – nie lubisz"
+
+
+def traits_of(c: Choice) -> list[str]:
+    """Cechy dania po podmianach: cechy przepisu + cechy składników."""
+    foods = catalog.foods()
+    out = list(c.recipe.traits)
+    for fid in c.ingredients:
+        out += [t for t in foods[fid].traits if t not in out]
+    return [t for t in TRAIT_LABELS if t in out]
 
 
 def choices(prefs: Prefs) -> list[Choice]:

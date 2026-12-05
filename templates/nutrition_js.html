@@ -12,7 +12,7 @@ function nutritionMixin() {
         gen: { start: '', days: 3, types: [], breakfasts: ['', ''], mainPots: 2, mains: ['', '', ''], freeze: '', useFreezer: true },
         outForm: { name: '', kcal: '', date: '', meal: 'lunch', spread: true },
         goalForm: { mode: 'garmin', rate: 0.1 },
-        prefsEdit: { dislike_foods: {}, never_foods: {}, dislike_recipes: {}, recipe_notes: {}, general_notes: '' },
+        prefsEdit: { dislike_foods: {}, never_foods: {}, dislike_traits: {}, dislike_recipes: {}, recipe_notes: {}, general_notes: '' },
         newPref: { food: '', kind: 'dislike_foods', reason: '' },
         potW: {},
 
@@ -162,6 +162,10 @@ function nutritionMixin() {
             delete this.prefsEdit[other][p.food];
             this.prefsEdit[p.kind][p.food] = p.reason.trim();
             this.newPref = { food: '', kind: p.kind, reason: '' };
+        },
+        nToggleTrait(t) {
+            if (t in this.prefsEdit.dislike_traits) delete this.prefsEdit.dislike_traits[t];
+            else this.prefsEdit.dislike_traits[t] = '';
         },
         nToggleRecipe(id) {
             if (id in this.prefsEdit.dislike_recipes) delete this.prefsEdit.dislike_recipes[id];
