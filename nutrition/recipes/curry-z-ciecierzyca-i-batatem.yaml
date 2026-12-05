@@ -1,0 +1,27 @@
+name: Curry z ciecierzycą, batatem i szpinakiem
+meal: lunch
+fridge_days: 4
+freezable: true
+freezer_tip: Zamrażaj w pudełku od razu po wystudzeniu, do 3 miesięcy. Rozmrażaj w lodówce przez noc.
+microwave_tip: Przykryj i podgrzewaj 2–3 min na 800 W, w połowie przemieszaj.
+ingredients:   # gramy na ok. 1000 kcal (produkty suche przed gotowaniem)
+  ciecierzyca_puszka: 155
+  batat: 195
+  szpinak_mrozony: 145
+  pomidory_krojone: 260
+  mleko_kokosowe: 65
+  cebula: 70
+  czosnek: 7
+  curry: 5
+  olej_rzepakowy: 7
+  ryz_brazowy: 80
+  cytryna_sok: 13
+substitutes:
+  ciecierzyca_puszka: fasola_biala_puszka
+  batat: ziemniaki
+steps:
+- Ryż ugotuj osobno wg opakowania, bez soli.
+- Na oleju zeszklij cebulę, dodaj czosnek i curry, smaż minutę.
+- Dodaj batata w kostce 2 cm, pomidory i 100 ml wody; duś 15 min.
+- Dodaj szpinak (prosto z zamrażarki), ciecierzycę (odsączoną, przepłukaną) i mleczko; gotuj 5 min.
+- Dopraw sokiem z cytryny, wymieszaj z ryżem i rozłóż do pudełek.

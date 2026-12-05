@@ -89,16 +89,21 @@ Preferencje są per użytkownik i trzymam je w bazie (edycja w przeglądarce,
 bez commitowania YAML-a na serwer):
 
 ```yaml
-nie_lubie_skladnikow:          # przepisy z tym składnikiem wypadają z rotacji,
-  - seler naciowy              # chyba że przepis ma zamiennik -> podmiana
-  - ciecierzyca: "wzdęcia"     # opcjonalny powód, tylko dla Ciebie
-nie_jem:                       # twarde wykluczenia (alergia, nietolerancja)
-  - orzechy
-nie_lubie_przepisow:
-  - owsianka-z-jablkiem: "znudziła się"
-notatki_do_przepisow:          # adnotacje po zjedzeniu, widoczne na karcie przepisu
+dislike_foods:                 # nie lubię: przepis dostaje zamiennik,
+  seler_naciowy: "łykowaty"    # a bez zamiennika wypada z rotacji (powód opcjonalny)
+never_foods:                   # nie jem (alergia, nietolerancja): zamiennikiem
+  orzechy_wloskie: ""          # nie może być inny zablokowany produkt
+dislike_recipes:
+  jaglanka-kakaowa-z-bananem: "znudziła się"
+recipe_notes:                  # adnotacje po zjedzeniu, widoczne na karcie przepisu
   chili-z-indykiem: "po mikrofali za suche - dolać 2 łyżki wody"
+general_notes: "nie lubię kolendry"   # wolny tekst o produktach spoza bazy (trafi do generatora w Etapie 4)
 ```
+
+Stan po Etapie 2: 54 produkty w `foods.yaml`, 9 przepisów (3 śniadania na
+zimno, 3 obiady do mikrofali, 3 kolacje). Każdy ma ~1000 kcal (±3%) i
+najwyżej 750 mg sodu na 1000 kcal, a najuboższy w potas zestaw przy
+2400 kcal daje ≥ 4000 mg potasu (pilnują tego testy).
 
 W interfejsie: na karcie przepisu przyciski 👎 „nie lubię” i ✏️ „notatka”, a
 osobno lista składników do wykluczenia (podpowiedzi z `foods.yaml`). Jedno
@@ -136,6 +141,31 @@ kliknięcie, żadnych formularzy do wypełniania.
 7. **Historia:** zapisuję wygenerowane plany (do rotacji i późniejszej
    kalibracji).
 
+### Zjedzone i „na mieście”
+
+Dziennik posiłków z Garmina wymaga płatnego planu, więc go nie używamy, a
+MyFitnessPal nie ma publicznego API. Spożycie zapisujemy u siebie:
+
+- **„Ptaszek”** przy każdym pudełku z dzisiejszego planu i jeden przycisk
+  „cały dzień wg planu”. Zapisują się dokładne wartości tego pudełka (kcal,
+  białko, sód, potas), bo znamy gramaturę i skład. Brak „ptaszka” niczego
+  nie psuje: dzień jest po prostu bez danych.
+- **„Na mieście”** zamiast pudełka (albo dodatkowo): nazwa posiłku i kcal
+  (opcjonalnie sód). Wartości wpisujesz z aplikacji restauracji albo, w
+  Etapie 4, wyszukuje je szukacz.
+- **Co to oznacza:** liczy nasz silnik, deterministycznie, nie model:
+  - nadwyżka kcal = posiłek − pudełko, które zastąpił (a gdy był dodatkowy, cały
+    posiłek). Kanapka zamiast obiadu o podobnej kaloryczności daje nadwyżkę ≈ 0,
+  - opcjonalne **rozłożenie** nadwyżki na kolejne dni: najwyżej −10% celu
+    dziennie i nigdy poniżej BMR. Wynik to np. „2 dni lżej o ~200 kcal”,
+    **nigdy „nie jedz”**. Domyślnie tylko informacja; przycisk „rozłóż”
+    zmienia wagi pudełek w kolejnych dniach planu,
+  - **sód:** pokazuję % dziennego limitu. Sodu nie „odrabia się” głodówką:
+    wystarczy wrócić do planu (i tak jest niskosodowy) i nie dosalać,
+  - **niezjedzone pudełko:** podpowiedź „❄ zamroź” (jeśli przepis się mrozi)
+    albo „zjedz jutro” (jeśli mieści się w `fridge_days`). Bez śledzenia
+    lodówki.
+
 API: `POST /api/nutrition/plan` (to samo logowanie co `/api/analyze`, ta sama
 blokada „jedna analiza naraz”), `GET/POST /api/nutrition/prefs`.
 Zależności: dochodzi tylko `PyYAML`.
@@ -166,6 +196,18 @@ Zależności: dochodzi tylko `PyYAML`.
     ma gramatur ani wartości odżywczych, a polskie serwisy nie mają API
     (scraping odpada).
 - ❌ **Cron/timer:** niepotrzebny (patrz tabela).
+- ✅ **Szukacz „na mieście”.** Wpisujesz np. „WieśMac Podwójny”, a Claude
+  API z narzędziem wyszukiwania w sieci szuka oficjalnej tabeli wartości
+  odżywczych (najpierw strona sieci restauracji) i zwraca kcal, białko,
+  tłuszcz, węglowodany i sód **ze źródłem (link)** oraz oznaczeniem „dane
+  oficjalne” albo „szacunek”. Przed zapisem widzisz wartości i możesz je
+  poprawić. Wynik trafia do pamięci podręcznej w bazie, więc ten sam posiłek
+  drugi raz nie kosztuje nic, a lista „ostatnio na mieście” daje go jednym
+  kliknięciem. Ten sam klucz API co generator przepisów; bez klucza zostaje
+  ręczne wpisanie kcal.
+  - *Rozważone:* Open Food Facts (darmowe, dobre dla produktów z kodem
+    kreskowym, słabe dla fast foodów) jako opcjonalne pierwsze źródło
+    później; scraping tabel restauracji odpada (kruche).
 - 💡 **Opcjonalnie, później: samokalibracja wydatku.** Jeśli jesz według
   planu, to wiadomo, ile zjadłeś, a waga jest w bazie. Po 4–6 tygodniach
   trend wagi vs plan pozwala policzyć realną korektę zegarka, bez
@@ -183,10 +225,12 @@ Zależności: dochodzi tylko `PyYAML`.
 ## Kolejność prac
 
 1. Etap 1: grupa `energy` w sync + `nutrition/energy.py` + testy (FakeGarmin
-   dostaje `get_user_summary`). Na koniec jedno sprawdzenie na prawdziwym koncie.
-2. Etap 2: `foods.yaml`, 6–9 przepisów, schemat Pydantic, preferencje w bazie + testy.
+   dostaje `get_calories_daily`). ✅ Sprawdzone na prawdziwym koncie.
+2. Etap 2: `foods.yaml`, 9 przepisów, schemat Pydantic, preferencje w bazie + testy. ✅
 3. Etap 3: planner (3–4 dni, mrożenie), endpointy, zakładka „Żywienie” w
-   `index.html`, wydruk A4.
-4. Etap 4: generator propozycji przepisów (Claude API), przeglądanie i akceptacja.
+   `index.html`, wydruk A4;
+   „ptaszki” zjedzonych pudełek, ręczne „na mieście” i rozłożenie nadwyżki.
+4. Etap 4: generator propozycji przepisów i szukacz „na mieście” (Claude
+   API), przeglądanie i akceptacja.
 
 Każdy etap to osobny commit z testami; CI jak dotąd.

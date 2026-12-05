@@ -1,0 +1,73 @@
+"""Wczytywanie konfiguracji, bazy produktów i przepisów (YAML) + liczenie wartości odżywczych.
+
+Wartości odżywcze przepisu zawsze liczymy z foods.yaml – w przepisach są tylko
+gramatury. Pliki wczytujemy raz na proces (zmiana = restart usługi).
+"""
+from dataclasses import dataclass
+from functools import lru_cache
+from pathlib import Path
+
+import yaml
+
+from .schema import Config, Food, Recipe
+
+ROOT = Path(__file__).parent
+NUTRIENTS = ("kcal", "protein", "fat", "carbs", "sodium_mg", "potassium_mg")
+
+
+def _yaml(path: Path):
+    with open(path, encoding="utf-8") as f:
+        return yaml.safe_load(f)
+
+
+@lru_cache
+def config() -> Config:
+    return Config.model_validate(_yaml(ROOT / "config.yaml"))
+
+
+@lru_cache
+def foods() -> dict[str, Food]:
+    return {k: Food.model_validate(v) for k, v in _yaml(ROOT / "foods.yaml").items()}
+
+
+@lru_cache
+def recipes() -> dict[str, Recipe]:
+    """{id (nazwa pliku bez .yaml): przepis}; sprawdza, że składniki są w bazie."""
+    known = foods()
+    out = {}
+    for path in sorted((ROOT / "recipes").glob("*.yaml")):
+        r = Recipe.model_validate(_yaml(path))
+        missing = (set(r.ingredients) | set(r.substitutes.values())) - set(known)
+        if missing:
+            raise ValueError(f"{path.name}: produkty spoza foods.yaml: {sorted(missing)}")
+        out[path.stem] = r
+    return out
+
+
+@dataclass(frozen=True)
+class Nutrition:
+    kcal: float
+    protein: float
+    fat: float
+    carbs: float
+    sodium_mg: float
+    potassium_mg: float
+
+    def scaled(self, k: float) -> "Nutrition":
+        return Nutrition(*(getattr(self, n) * k for n in NUTRIENTS))
+
+    def __add__(self, other: "Nutrition") -> "Nutrition":
+        return Nutrition(*(getattr(self, n) + getattr(other, n) for n in NUTRIENTS))
+
+
+ZERO = Nutrition(0, 0, 0, 0, 0, 0)
+
+
+def nutrition(ingredients: dict[str, float], food_db: dict[str, Food] | None = None) -> Nutrition:
+    """Suma wartości odżywczych dla {id produktu: gramy}."""
+    db = food_db if food_db is not None else foods()
+    total = ZERO
+    for fid, grams in ingredients.items():
+        f = db[fid]
+        total = total + Nutrition(*(getattr(f, n) * grams / 100 for n in NUTRIENTS))
+    return total

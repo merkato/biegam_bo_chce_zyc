@@ -1,0 +1,20 @@
+name: Owsianka nocna z jabłkiem i cynamonem
+meal: breakfast
+fridge_days: 3
+freezable: false
+ingredients:   # gramy na ok. 1000 kcal (produkty suche przed gotowaniem)
+  platki_owsiane: 120
+  jogurt_naturalny: 240
+  mleko: 180
+  jablko: 220
+  siemie_lniane: 12
+  orzechy_wloskie: 18
+  cynamon: 2
+substitutes:
+  orzechy_wloskie: pestki_dyni
+  jogurt_naturalny: kefir
+steps:
+- Wymieszaj płatki, jogurt, mleko, siemię i cynamon.
+- Jabłko zetrzyj na tarce o grubych oczkach (ze skórką) i wmieszaj – nie ściemnieje w jogurcie.
+- Rozłóż do pudełek według wag z karty, orzechy posyp na wierzch.
+- Jedz na zimno; najlepsza po nocy w lodówce.

@@ -140,9 +140,10 @@ def daily_targets(profile: dict, goal: dict) -> dict:
 
 
 def summary(daily_rows: list[dict], activities: list[dict], goal_weight: float | None, today: date,
-            mode: str = "garmin", rate: float = REDUCE_RATES[0], correction: float = 1.0) -> dict | None:
+            mode: str = "garmin", rate: float = REDUCE_RATES[0], correction: float = 1.0,
+            window: int = WINDOW_DAYS, threshold: float = TRAINING_KCAL) -> dict | None:
     """Wszystko naraz: wydatek, waga, cel i docelowe kcal (None, gdy brak danych o kaloriach)."""
-    prof = energy_profile(daily_rows, activities, today, correction=correction)
+    prof = energy_profile(daily_rows, activities, today, window=window, threshold=threshold, correction=correction)
     if prof is None:
         return None
     goal = resolve_goal(mode, rate, current_weight(daily_rows, today), goal_weight)

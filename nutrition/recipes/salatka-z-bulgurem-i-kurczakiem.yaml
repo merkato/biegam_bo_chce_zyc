@@ -1,0 +1,24 @@
+name: Sałatka z bulgurem, kurczakiem i warzywami
+meal: dinner
+fridge_days: 3
+freezable: false
+ingredients:   # gramy na ok. 1000 kcal (produkty suche przed gotowaniem)
+  kasza_bulgur: 115
+  piers_kurczaka: 235
+  ogorek: 170
+  pomidory_koktajlowe: 235
+  papryka_czerwona: 190
+  natka_pietruszki: 19
+  oliwa: 14
+  cytryna_sok: 30
+  jogurt_naturalny: 95
+  czosnek: 5
+  pieprz: 1
+substitutes:
+  piers_kurczaka: ciecierzyca_puszka
+steps:
+- Bulgur zalej wrzątkiem 1:2, przykryj na 15 min.
+- Kurczaka upiecz lub usmaż na suchej patelni (bez soli), wystudź i pokrój.
+- Warzywa pokrój w kostkę, natkę posiekaj.
+- 'Sos: jogurt, oliwa, sok z cytryny, przeciśnięty czosnek, pieprz.'
+- Wymieszaj wszystko i rozłóż do pudełek. Jedz na zimno.

@@ -1,0 +1,18 @@
+name: Jaglanka kakaowa z bananem
+meal: breakfast
+fridge_days: 3
+freezable: false
+ingredients:   # gramy na ok. 1000 kcal (produkty suche przed gotowaniem)
+  kasza_jaglana: 120
+  mleko: 445
+  kakao: 15
+  banan: 180
+  maslo_orzechowe: 20
+  cynamon: 1
+substitutes:
+  maslo_orzechowe: pestki_dyni
+steps:
+- Kaszę przepłucz na sitku gorącą wodą (usuwa goryczkę).
+- Gotuj na mleku pod przykryciem ok. 15 min na małym ogniu, aż wchłonie płyn.
+- Zmiksuj na gładko z bananem, kakao, masłem orzechowym i cynamonem.
+- Rozłóż do pudełek, wystudź bez przykrycia, potem do lodówki. Jedz na zimno (gęstnieje jak budyń).

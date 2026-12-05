@@ -1,0 +1,25 @@
+name: Gęsta zupa z czerwonej soczewicy
+meal: dinner
+fridge_days: 4
+freezable: true
+freezer_tip: Zamrażaj w pudełku od razu po wystudzeniu, do 3 miesięcy. Rozmrażaj w lodówce przez noc.
+microwave_tip: Podgrzewaj w misce pod przykryciem 3 min na 800 W, przemieszaj. Zgęstnieje – dolej trochę wody.
+ingredients:   # gramy na ok. 1000 kcal (produkty suche przed gotowaniem)
+  soczewica_czerwona: 130
+  marchew: 140
+  ziemniaki: 265
+  pomidory_krojone: 355
+  cebula: 95
+  czosnek: 9
+  oliwa: 13
+  kmin_rzymski: 3
+  papryka_slodka: 3
+  cytryna_sok: 18
+  natka_pietruszki: 13
+substitutes:
+  ziemniaki: batat
+steps:
+- Na oliwie zeszklij cebulę, dodaj czosnek, kmin i paprykę.
+- Dodaj marchew i ziemniaki w kostce, przepłukaną soczewicę, pomidory i 800 ml wody.
+- Gotuj 20 min, aż soczewica się rozpadnie; częściowo zmiksuj.
+- Dopraw sokiem z cytryny, dodaj natkę, rozłóż do pudełek.

@@ -1,0 +1,29 @@
+name: Gulasz z kurczaka z pieczarkami i kaszą gryczaną
+meal: lunch
+fridge_days: 4
+freezable: true
+freezer_tip: Zamrażaj w pudełku od razu po wystudzeniu, do 3 miesięcy. Rozmrażaj w lodówce przez noc.
+microwave_tip: Przykryj i podgrzewaj 2–3 min na 800 W, w połowie przemieszaj. Kasza wchłania sos – skrop 1–2 łyżkami
+  wody.
+ingredients:   # gramy na ok. 1000 kcal (produkty suche przed gotowaniem)
+  piers_kurczaka: 285
+  kasza_gryczana: 105
+  pieczarki: 180
+  papryka_czerwona: 140
+  marchew: 115
+  cebula: 80
+  koncentrat_pomidorowy: 20
+  papryka_slodka: 4
+  majeranek: 1
+  olej_rzepakowy: 11
+  pieprz: 1
+  sol: 1
+substitutes:
+  kasza_gryczana: kasza_bulgur
+  pieczarki: cukinia
+steps:
+- Kaszę ugotuj osobno wg opakowania, bez soli.
+- Kurczaka pokrój w kostkę, obsmaż na oleju, przełóż do garnka.
+- Na tej samej patelni podsmaż cebulę, pieczarki, marchew w plasterkach i paprykę.
+- Wszystko do garnka, dodaj koncentrat, paprykę słodką, majeranek, pieprz, sól i 300 ml wody.
+- Duś 20 min pod przykryciem, wymieszaj z kaszą i rozłóż do pudełek.

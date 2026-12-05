@@ -1,0 +1,25 @@
+name: Minestrone z białą fasolą
+meal: dinner
+fridge_days: 4
+freezable: true
+freezer_tip: Zamrażaj w pudełku od razu po wystudzeniu, do 3 miesięcy. Rozmrażaj w lodówce przez noc. Makaron po
+  rozmrożeniu jest miękki – to normalne.
+microwave_tip: Podgrzewaj w misce pod przykryciem 3 min na 800 W, przemieszaj.
+ingredients:   # gramy na ok. 1000 kcal (produkty suche przed gotowaniem)
+  fasola_biala_puszka: 240
+  makaron_pelnoziarnisty: 80
+  cukinia: 300
+  marchew: 160
+  seler_naciowy: 80
+  cebula: 110
+  pomidory_krojone: 395
+  czosnek: 10
+  oliwa: 20
+  oregano: 2
+substitutes:
+  seler_naciowy: papryka_czerwona
+steps:
+- Na oliwie zeszklij cebulę, marchew i seler w kostce, dodaj czosnek.
+- Dodaj pomidory, oregano i 1 l wody; gotuj 10 min.
+- Dodaj cukinię w kostce i makaron; gotuj, aż makaron będzie al dente.
+- Dodaj odsączoną, przepłukaną fasolę, zagotuj i rozłóż do pudełek.

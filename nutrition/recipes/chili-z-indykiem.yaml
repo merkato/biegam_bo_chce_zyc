@@ -1,0 +1,29 @@
+name: Chili z indykiem, fasolą i ryżem
+meal: lunch
+fridge_days: 4
+freezable: true
+freezer_tip: Zamrażaj w pudełku od razu po wystudzeniu, do 3 miesięcy. Rozmrażaj w lodówce przez noc.
+microwave_tip: Przykryj i podgrzewaj 2–3 min na 800 W, w połowie przemieszaj. Jeśli zgęstniało, dolej łyżkę wody.
+ingredients:   # gramy na ok. 1000 kcal (produkty suche przed gotowaniem)
+  indyk_mielony: 200
+  fasola_czerwona_puszka: 160
+  pomidory_krojone: 265
+  koncentrat_pomidorowy: 20
+  cebula: 75
+  papryka_czerwona: 135
+  czosnek: 7
+  olej_rzepakowy: 7
+  kmin_rzymski: 2
+  papryka_wedzona: 3
+  oregano: 1
+  ryz_brazowy: 80
+substitutes:
+  indyk_mielony: piers_kurczaka
+  fasola_czerwona_puszka: fasola_biala_puszka
+steps:
+- Ryż ugotuj osobno wg opakowania, bez soli.
+- Na oleju zeszklij posiekaną cebulę, dodaj indyka i smaż, rozbijając łopatką, aż zbieleje.
+- Dodaj czosnek, kmin, paprykę wędzoną i oregano, smaż minutę.
+- Dodaj pokrojoną paprykę, pomidory i koncentrat; duś 20 min pod przykryciem.
+- Fasolę odsącz, przepłucz i dodaj na ostatnie 5 min.
+- Wymieszaj z ryżem (albo układaj obok) i rozłóż do pudełek według wag z karty.

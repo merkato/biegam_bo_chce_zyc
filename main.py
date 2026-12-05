@@ -16,7 +16,7 @@ import garmin_session as gs
 import metrics
 import store
 import sync
-from nutrition import energy
+from nutrition import catalog, energy
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("biegam")
@@ -94,7 +94,7 @@ def _analyze(email: str, password: str, start: date, end: date, user_hr_rest, us
 
     # 1) dociągnij braki do bazy, 2) licz wyłącznie z bazy
     sync.sync_range(gw, email, warm_start, end, daily_start, report)
-    sync.sync_nutrition(gw, email, energy.WINDOW_DAYS, report)
+    sync.sync_nutrition(gw, email, catalog.config().energy.window_days, report)
 
     def get_derived(ids: list[int], max_new: int | None = None) -> list[dict | None]:
         """Wyniki z biegów (bloki, dryf, MMP): z bazy, a brakujące liczone raz ze szczegółów."""
@@ -147,13 +147,19 @@ def _analyze(email: str, password: str, start: date, end: date, user_hr_rest, us
 def _energy_summary(email: str) -> dict | None:
     """Wydatek energii i cel (moduł żywieniowy). Błąd tutaj nie psuje dashboardu."""
     today = date.today()
-    first = (today - timedelta(days=energy.WINDOW_DAYS)).isoformat()
     try:
+        cfg = catalog.config()
+        first = (today - timedelta(days=cfg.energy.window_days)).isoformat()
         s = energy.summary(
             daily_rows=store.load_daily(email, first, today.isoformat()),
             activities=store.load_activities(email, first, today.isoformat()),
             goal_weight=store.get_meta(email, "weight_goal"),
             today=today,
+            mode=cfg.goal.mode,
+            rate=cfg.goal.reduce_rate,
+            correction=cfg.energy.correction,
+            window=cfg.energy.window_days,
+            threshold=cfg.energy.training_kcal,
         )
     except Exception:
         log.exception("Nie udało się policzyć wydatku energii")

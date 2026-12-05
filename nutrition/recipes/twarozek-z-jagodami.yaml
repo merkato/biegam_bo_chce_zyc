@@ -1,0 +1,18 @@
+name: Twarożek z jagodami, płatkami i pestkami dyni
+meal: breakfast
+fridge_days: 3
+freezable: false
+ingredients:   # gramy na ok. 1000 kcal (produkty suche przed gotowaniem)
+  twarog_poltlusty: 270
+  jogurt_naturalny: 205
+  jagody_mrozone: 205
+  platki_owsiane: 70
+  pestki_dyni: 20
+  miod: 14
+substitutes:
+  jagody_mrozone: jablko
+  pestki_dyni: orzechy_wloskie
+steps:
+- Twaróg rozgnieć widelcem z jogurtem i miodem.
+- Wmieszaj płatki i zamrożone jagody – rozmrożą się w lodówce i zabarwią twarożek.
+- Rozłóż do pudełek, pestki dyni na wierzch. Jedz na zimno.

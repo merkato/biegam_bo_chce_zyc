@@ -1,0 +1,28 @@
+# Ustawienia modułu żywieniowego. Zmiana = edycja tego pliku i restart usługi.
+
+energy:
+  window_days: 28          # z ilu ostatnich dni liczymy medianę wydatku
+  training_kcal: 300       # tyle kcal z zapisanych aktywności robi dzień treningowy
+  correction: 1.0          # mnożnik wydatku z Garmina (np. 0.9, jeśli zegarek zawyża)
+
+goal:
+  mode: garmin             # maintain | reduce | garmin (wg wagi docelowej z Connect)
+  reduce_rate: 0.10        # 0.10 albo 0.15
+
+macros:
+  protein_g_per_kg: 1.7
+  fat_pct: 25              # % energii z tłuszczu; reszta to węglowodany
+
+limits:                    # DASH przy nadciśnieniu
+  sodium_max_mg: 1800      # na dzień
+  potassium_min_mg: 4000   # na dzień; przy chorobie nerek / lekach podnoszących
+                           # potas (inhibitory ACE, sartany, spironolakton) ustal z lekarzem
+
+meals:                     # udział posiłku w kcal dnia (suma = 1)
+  breakfast: 0.25
+  lunch: 0.40
+  dinner: 0.35
+
+plan:
+  days: 3                  # domyślna długość planu (3 albo 4)
+  round_g: 5               # zaokrąglanie gramatur sypkich i krojonych
