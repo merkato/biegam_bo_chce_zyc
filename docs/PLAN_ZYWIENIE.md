@@ -77,7 +77,8 @@ nutrition/
   `fridge_days ≥ 3`.
 - `fridge_days` domyślnie 3. Ugotowane jedzenie w lodówce to bezpiecznie
   3–4 dni, więc 4 dni tylko dla przepisów, które to znoszą (gulasz, chili tak,
-  ryba czy sałatka z sosem nie).
+  ryba czy sałatka z sosem nie). Śniadania na zimno (owsianka nocna, jaglanka)
+  też mają 4 dni, bo inaczej żadne śniadanie nie wytrzyma planu 4-dniowego.
 - `freezable`: zupy, gulasze, chili, kasze z sosem tak; makaron w sosie
   śmietanowym, surowe warzywa, jogurtowe śniadania nie.
 - Sól jako jawna pozycja w gramach („sól: 1 g”), a nie „do smaku”, bo inaczej
@@ -229,7 +230,12 @@ Zależności: dochodzi tylko `PyYAML`.
 2. Etap 2: `foods.yaml`, 9 przepisów, schemat Pydantic, preferencje w bazie + testy. ✅
 3. Etap 3: planner (3–4 dni, mrożenie), endpointy, zakładka „Żywienie” w
    `index.html`, wydruk A4;
-   „ptaszki” zjedzonych pudełek, ręczne „na mieście” i rozłożenie nadwyżki.
+   „ptaszki” zjedzonych pudełek, ręczne „na mieście” i rozłożenie nadwyżki. ✅
+   Endpointy `/api/nutrition/*` bez zapytań do Garmina: analiza wydaje token
+   sesji (12 h, w bazie tylko skrót), a przeglądarka i tak czyści hasło.
+   Cel (Garmin / utrzymanie / redukcja i tempo) wybierany w zakładce, zapisany
+   per użytkownik. Nadwyżka „na mieście” obniża tylko następny plan, najwyżej
+   o 10% dziennie; resztę odpuszczamy.
 4. Etap 4: generator propozycji przepisów i szukacz „na mieście” (Claude
    API), przeglądanie i akceptacja.
 

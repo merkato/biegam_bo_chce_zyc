@@ -164,3 +164,31 @@ def persist_tokens(email: str, client: Garmin) -> None:
 def drop_session(email: str) -> None:
     with _sessions_lock:
         _sessions.pop(email, None)
+
+
+# --- sesja przeglądarki ----------------------------------------------------
+# Po analizie przeglądarka czyści hasło, a moduł żywieniowy (bez zapytań do
+# Garmina) potrzebuje tylko wiedzieć, czyje dane czytać. Analiza wydaje losowy
+# token; w bazie trzymamy wyłącznie jego skrót.
+
+WEB_SESSION_TTL_S = 12 * 3600
+
+
+def _token_hash(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def issue_web_session(email: str) -> str:
+    token = secrets.token_urlsafe(32)
+    store.save_web_session(_token_hash(token), email, time.time() + WEB_SESSION_TTL_S)
+    return token
+
+
+def web_session_email(token: str | None) -> str | None:
+    if not token or len(token) > 100:
+        return None
+    return store.web_session_email(_token_hash(token))
+
+
+def end_web_session(token: str) -> None:
+    store.delete_web_session(_token_hash(token))

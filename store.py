@@ -51,6 +51,28 @@ CREATE TABLE IF NOT EXISTS daily (
     rhr_fetched_at  REAL,
     PRIMARY KEY (email, date)
 );
+CREATE TABLE IF NOT EXISTS web_sessions (
+    token_hash  TEXT PRIMARY KEY,        -- sha256 tokenu; sam token zna tylko przeglądarka
+    email       TEXT NOT NULL,
+    expires_at  REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS nutrition_plans (
+    email       TEXT NOT NULL,
+    start       TEXT NOT NULL,           -- dzień gotowania (YYYY-MM-DD)
+    created_at  REAL NOT NULL,
+    data        TEXT NOT NULL,           -- JSON z nutrition.planner.build_plan
+    PRIMARY KEY (email, start)
+);
+CREATE TABLE IF NOT EXISTS nutrition_log (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    email       TEXT NOT NULL,
+    date        TEXT NOT NULL,
+    meal        TEXT NOT NULL,           -- breakfast/lunch/dinner/extra
+    source      TEXT NOT NULL,           -- box („ptaszek”) albo out („na mieście”)
+    data        TEXT NOT NULL,           -- JSON
+    created_at  REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_nutrition_log ON nutrition_log(email, date);
 CREATE TABLE IF NOT EXISTS meta (
     scope  TEXT NOT NULL,                -- e-mail albo '*' dla całej aplikacji
     key    TEXT NOT NULL,
@@ -255,3 +277,83 @@ def load_daily(email: str, start: str, end: str) -> list[dict]:
             (email, start, end),
         ).fetchall()
     return [dict(r) for r in rows]
+
+
+# --- sesje przeglądarki (żeby nie trzymać hasła po analizie) ------------
+
+def save_web_session(token_hash: str, email: str, expires_at: float) -> None:
+    with connect() as db:
+        db.execute("DELETE FROM web_sessions WHERE expires_at < ?", (time.time(),))
+        db.execute("INSERT OR REPLACE INTO web_sessions VALUES (?, ?, ?)", (token_hash, email, expires_at))
+
+
+def web_session_email(token_hash: str) -> str | None:
+    with connect() as db:
+        row = db.execute("SELECT email FROM web_sessions WHERE token_hash=? AND expires_at >= ?",
+                         (token_hash, time.time())).fetchone()
+    return row["email"] if row else None
+
+
+def delete_web_session(token_hash: str) -> None:
+    with connect() as db:
+        db.execute("DELETE FROM web_sessions WHERE token_hash=?", (token_hash,))
+
+
+# --- żywienie: plany i dziennik ------------------------------------------
+
+def save_plan(email: str, start: str, data: dict) -> None:
+    with connect() as db:
+        db.execute("INSERT OR REPLACE INTO nutrition_plans(email, start, created_at, data) VALUES (?, ?, ?, ?)",
+                   (email, start, time.time(), json.dumps(data)))
+
+
+def load_plan(email: str, start: str) -> dict | None:
+    with connect() as db:
+        row = db.execute("SELECT data FROM nutrition_plans WHERE email=? AND start=?", (email, start)).fetchone()
+    return json.loads(row["data"]) if row else None
+
+
+def load_plans(email: str, limit: int = 30) -> list[dict]:
+    """Ostatnie plany, od najnowszego dnia gotowania."""
+    with connect() as db:
+        rows = db.execute("SELECT data FROM nutrition_plans WHERE email=? ORDER BY start DESC LIMIT ?",
+                          (email, limit)).fetchall()
+    return [json.loads(r["data"]) for r in rows]
+
+
+def delete_plan(email: str, start: str) -> None:
+    with connect() as db:
+        db.execute("DELETE FROM nutrition_plans WHERE email=? AND start=?", (email, start))
+
+
+def add_log(email: str, day: str, meal: str, source: str, data: dict) -> int:
+    with connect() as db:
+        cur = db.execute("INSERT INTO nutrition_log(email, date, meal, source, data, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+                         (email, day, meal, source, json.dumps(data), time.time()))
+        return int(cur.lastrowid)
+
+
+def delete_log(email: str, *, entry_id: int | None = None, day: str | None = None,
+               meal: str | None = None, source: str | None = None) -> int:
+    """Usuwa wpis po id albo wszystkie wpisy slotu (dzień + posiłek [+ źródło])."""
+    if entry_id is not None:
+        sql, args = "id=?", [entry_id]
+    else:
+        sql, args = "date=? AND meal=?", [day, meal]
+        if source:
+            sql += " AND source=?"
+            args.append(source)
+    with connect() as db:
+        return db.execute(f"DELETE FROM nutrition_log WHERE email=? AND {sql}", (email, *args)).rowcount
+
+
+def update_log_data(email: str, entry_id: int, data: dict) -> None:
+    with connect() as db:
+        db.execute("UPDATE nutrition_log SET data=? WHERE email=? AND id=?", (json.dumps(data), email, entry_id))
+
+
+def load_log(email: str, start: str, end: str) -> list[dict]:
+    with connect() as db:
+        rows = db.execute("SELECT id, date, meal, source, data FROM nutrition_log "
+                          "WHERE email=? AND date BETWEEN ? AND ? ORDER BY date, id", (email, start, end)).fetchall()
+    return [{**dict(r), "data": json.loads(r["data"])} for r in rows]

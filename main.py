@@ -2,7 +2,7 @@ import logging
 import threading
 from datetime import date, timedelta
 
-from fastapi import FastAPI, Form, HTTPException, Request
+from fastapi import FastAPI, Form, Header, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 from garminconnect import (
@@ -16,7 +16,9 @@ import garmin_session as gs
 import metrics
 import store
 import sync
-from nutrition import catalog, energy
+from pydantic import BaseModel, ConfigDict, Field
+
+from nutrition import catalog, prefs, service
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("biegam")
@@ -140,27 +142,15 @@ def _analyze(email: str, password: str, start: date, end: date, user_hr_rest, us
                  " (częściowa)" if report.partial else "")
 
     result["energy"] = _energy_summary(email)
+    result["session"] = gs.issue_web_session(email)
     result["sync"] = {"calls": report.calls, "partial": report.partial, "notes": report.notes}
     return result
 
 
 def _energy_summary(email: str) -> dict | None:
     """Wydatek energii i cel (moduł żywieniowy). Błąd tutaj nie psuje dashboardu."""
-    today = date.today()
     try:
-        cfg = catalog.config()
-        first = (today - timedelta(days=cfg.energy.window_days)).isoformat()
-        s = energy.summary(
-            daily_rows=store.load_daily(email, first, today.isoformat()),
-            activities=store.load_activities(email, first, today.isoformat()),
-            goal_weight=store.get_meta(email, "weight_goal"),
-            today=today,
-            mode=cfg.goal.mode,
-            rate=cfg.goal.reduce_rate,
-            correction=cfg.energy.correction,
-            window=cfg.energy.window_days,
-            threshold=cfg.energy.training_kcal,
-        )
+        s = service.energy_state(email, date.today())
     except Exception:
         log.exception("Nie udało się policzyć wydatku energii")
         return None
@@ -170,3 +160,121 @@ def _energy_summary(email: str) -> dict | None:
                  e["base"]["kcal"], e["base"]["days"], e["training"]["kcal"], e["training"]["days"],
                  e["bmr_kcal"], g["weight"], g["goal_weight"], t["base"], t["training"])
     return s
+
+
+# --- moduł żywieniowy ---------------------------------------------------------
+# Bez zapytań do Garmina: czyta bazę, którą uzupełnia analiza. Zamiast hasła
+# token z /api/analyze w nagłówku Authorization: Bearer <token>.
+
+def _user(authorization: str | None) -> str:
+    token = (authorization or "").removeprefix("Bearer ").strip()
+    email = gs.web_session_email(token)
+    if not email:
+        raise HTTPException(401, "Sesja wygasła – zaloguj się ponownie (analiza na dashboardzie).")
+    return email
+
+
+def _nutrition(fn, *args, **kwargs):
+    try:
+        return fn(*args, **kwargs)
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+
+
+class _Body(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class StateIn(_Body):
+    plan_start: str | None = None
+
+
+class PlanIn(_Body):
+    start_date: str
+    day_types: list[str] = Field(min_length=3, max_length=4)
+    recipes: dict[str, str] = {}
+    extra_lunch: int = 0
+
+
+class GoalIn(_Body):
+    mode: str
+    rate: float
+
+
+class EatIn(_Body):
+    date: str
+    meal: str
+    on: bool = True
+
+
+class OutIn(_Body):
+    date: str
+    meal: str
+    name: str
+    kcal: float
+    spread: bool = True
+    note: str = ""
+
+
+class OutDeleteIn(_Body):
+    id: int
+
+
+@app.post("/api/nutrition/state")
+def nutrition_state(body: StateIn, authorization: str = Header(None)):
+    return _nutrition(service.state, _user(authorization), date.today(), body.plan_start)
+
+
+@app.post("/api/nutrition/plan")
+def nutrition_plan(body: PlanIn, authorization: str = Header(None)):
+    email = _user(authorization)
+    try:
+        start = date.fromisoformat(body.start_date)
+    except ValueError:
+        raise HTTPException(422, "Nieprawidłowa data.")
+    plan = _nutrition(service.make_plan, email, date.today(), start, body.day_types, body.recipes, body.extra_lunch)
+    log.info("Plan żywieniowy od %s: %d dni", plan["start"], len(plan["days"]))
+    return _nutrition(service.state, email, date.today(), plan["start"])
+
+
+@app.post("/api/nutrition/goal")
+def nutrition_goal(body: GoalIn, authorization: str = Header(None)):
+    email = _user(authorization)
+    _nutrition(service.save_goal_settings, email, body.mode, body.rate)
+    return {"energy": service.energy_state(email, date.today()), "goal_settings": service.goal_settings(email)}
+
+
+@app.post("/api/nutrition/prefs")
+def nutrition_prefs(body: prefs.Prefs, authorization: str = Header(None)):
+    email = _user(authorization)
+    _nutrition(prefs.save, email, body)
+    return {"ok": True}
+
+
+@app.post("/api/nutrition/eat")
+def nutrition_eat(body: EatIn, authorization: str = Header(None)):
+    email = _user(authorization)
+    _nutrition(service.tick, email, body.date, body.meal, body.on)
+    return {"ok": True}
+
+
+@app.post("/api/nutrition/out")
+def nutrition_out(body: OutIn, authorization: str = Header(None)):
+    email = _user(authorization)
+    return _nutrition(service.add_out, email, date.today(), body.date, body.meal, body.name, body.kcal,
+                      body.spread, body.note)
+
+
+@app.post("/api/nutrition/out/delete")
+def nutrition_out_delete(body: OutDeleteIn, authorization: str = Header(None)):
+    email = _user(authorization)
+    _nutrition(service.delete_out, email, body.id)
+    return {"ok": True}
+
+
+@app.post("/api/logout")
+def logout(authorization: str = Header(None)):
+    token = (authorization or "").removeprefix("Bearer ").strip()
+    if token:
+        gs.end_web_session(token)
+    return {"ok": True}

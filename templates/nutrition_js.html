@@ -1,0 +1,197 @@
+<script>
+// Zakładka „Żywienie”: metody i stan wmieszane do komponentu dashboard().
+// Żadnych zapytań do Garmina – wszystko z /api/nutrition/* na tokenie sesji z analizy.
+const N_DAYS = ['nd', 'pn', 'wt', 'śr', 'cz', 'pt', 'sb'];
+const N_MEALS = ['breakfast', 'lunch', 'dinner'];
+const nEsc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const nIso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+function nutritionMixin() {
+    return {
+        tab: 'dash', session: '', nState: null, nBusy: false, nErr: '', nMsg: '',
+        gen: { start: '', days: 3, types: [], recipes: { breakfast: '', lunch: '', dinner: '' }, extra: 0 },
+        outForm: { name: '', kcal: '', date: '', meal: 'lunch', spread: true },
+        goalForm: { mode: 'garmin', rate: 0.1 },
+        prefsEdit: { dislike_foods: {}, never_foods: {}, dislike_recipes: {}, recipe_notes: {}, general_notes: '' },
+        newPref: { food: '', kind: 'dislike_foods', reason: '' },
+        potW: {},
+
+        showTab(t) {
+            this.tab = t;
+            if (t === 'food' && !this.nState) this.nLoad();
+            if (t === 'dash') this.$nextTick(() => this._onResize && this._onResize());
+        },
+
+        async nApi(path, body) {
+            const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + this.session },
+                                          body: JSON.stringify(body || {}) });
+            let data = null;
+            try { data = await r.json(); } catch (e) {}
+            if (!r.ok) {
+                const d = data && data.detail;
+                throw new Error(typeof d === 'string' ? d : (Array.isArray(d) ? d.map(x => x.msg).join('; ') : `Błąd serwera (HTTP ${r.status}).`));
+            }
+            return data;
+        },
+
+        async nRun(fn) {
+            this.nBusy = true; this.nErr = '';
+            try { return await fn(); } catch (e) { this.nErr = e.message; } finally { this.nBusy = false; }
+        },
+
+        nApply(st) {
+            const first = !this.nState;
+            this.nState = st;
+            this.goalForm = { ...st.goal_settings };
+            this.prefsEdit = JSON.parse(JSON.stringify(st.prefs));
+            if (first) {
+                this.gen.start = st.default_start; this.gen.days = st.default_days; this.gen.types = [...st.default_day_types];
+                this.outForm.date = st.today;
+            }
+        },
+
+        async nLoad(planStart) {
+            await this.nRun(async () => this.nApply(await this.nApi('/api/nutrition/state', planStart ? { plan_start: planStart } : {})));
+        },
+
+        nMeals() { return N_MEALS; },
+        nAddDays(iso, n) { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return nIso(d); },
+        fmtDay(iso) {
+            if (!iso) return '';
+            const d = new Date(iso + 'T12:00:00');
+            return `${N_DAYS[d.getDay()]} ${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}`;
+        },
+        nSyncTypes() {
+            // Długość listy typów = liczba dni; nowe dni domyślnie bazowe.
+            const t = this.gen.types.slice(0, this.gen.days);
+            while (t.length < this.gen.days) t.push('base');
+            this.gen.types = t;
+        },
+        nRecipesFor(m) { return this.nState.recipes.filter(r => r.meal === m && r.available); },
+        nOther(m) {
+            const list = this.nRecipesFor(m);
+            if (!list.length) return;
+            const i = list.findIndex(r => r.id === this.gen.recipes[m]);
+            this.gen.recipes[m] = list[(i + 1) % list.length].id;
+        },
+        nFoodName(id) { const f = this.nState.foods.find(f => f.id === id); return f ? f.name : id; },
+        nBoxG(m, share) { return Math.round((this.potW[m] || 0) * share / 100 / 5) * 5; },
+
+        nTodayPlanDay() {
+            const p = this.nState && this.nState.plan;
+            return p ? p.days.find(d => d.date === this.nState.today) || null : null;
+        },
+        nDayWarnings() {
+            return this.nState.plan.days.flatMap(d => d.warnings.map(w => `${this.fmtDay(d.date)}: ${w}`));
+        },
+        nTicked(day, m) { return this.nState.log.some(e => e.date === day && e.meal === m && e.source === 'box'); },
+        nReplaced(day, m) { return this.nState.log.some(e => e.date === day && e.meal === m && e.source === 'out'); },
+        nTodayOut() { return this.nState.log.filter(e => e.date === this.nState.today && e.source === 'out'); },
+
+        async nMakePlan() {
+            await this.nRun(async () => {
+                const st = await this.nApi('/api/nutrition/plan', { start_date: this.gen.start, day_types: this.gen.types,
+                    recipes: Object.fromEntries(Object.entries(this.gen.recipes).filter(([, v]) => v)), extra_lunch: this.gen.extra });
+                this.nApply(st); this.potW = {};
+                this.nMsg = 'Plan gotowy. Lista zakupów i karta do kuchni są niżej (i do druku).';
+            });
+        },
+        async nTick(day, m, on) {
+            await this.nRun(async () => {
+                await this.nApi('/api/nutrition/eat', { date: day, meal: m, on });
+                await this.nLoad(this.nState.plan && this.nState.plan.start);
+            });
+        },
+        async nAddOut() {
+            await this.nRun(async () => {
+                const r = await this.nApi('/api/nutrition/out', { ...this.outForm, kcal: Number(this.outForm.kcal) });
+                this.nMsg = r.message;
+                this.outForm.name = ''; this.outForm.kcal = '';
+                await this.nLoad(this.nState.plan && this.nState.plan.start);
+            });
+        },
+        async nDelOut(id) {
+            await this.nRun(async () => {
+                await this.nApi('/api/nutrition/out/delete', { id });
+                await this.nLoad(this.nState.plan && this.nState.plan.start);
+            });
+        },
+        async nSaveGoal() {
+            await this.nRun(async () => {
+                const r = await this.nApi('/api/nutrition/goal', this.goalForm);
+                this.nState.energy = r.energy; this.nState.goal_settings = r.goal_settings;
+                this.nMsg = 'Cel zapisany – obowiązuje od następnego planu.';
+            });
+        },
+        nAddFoodPref() {
+            const p = this.newPref;
+            if (!p.food) return;
+            const other = p.kind === 'never_foods' ? 'dislike_foods' : 'never_foods';
+            delete this.prefsEdit[other][p.food];
+            this.prefsEdit[p.kind][p.food] = p.reason.trim();
+            this.newPref = { food: '', kind: p.kind, reason: '' };
+        },
+        nToggleRecipe(id) {
+            if (id in this.prefsEdit.dislike_recipes) delete this.prefsEdit.dislike_recipes[id];
+            else this.prefsEdit.dislike_recipes[id] = '';
+        },
+        async nSavePrefs() {
+            const p = JSON.parse(JSON.stringify(this.prefsEdit));
+            p.recipe_notes = Object.fromEntries(Object.entries(p.recipe_notes).map(([k, v]) => [k, (v || '').trim()]).filter(([, v]) => v));
+            await this.nRun(async () => {
+                await this.nApi('/api/nutrition/prefs', p);
+                await this.nLoad(this.nState.plan && this.nState.plan.start);
+                this.nMsg = 'Preferencje zapisane – następny plan je uwzględni.';
+            });
+        },
+
+        // ---- WYDRUK A4 (przez #report, jak raport dashboardu) -------------------
+        nPrint(kind) {
+            const p = this.nState.plan;
+            if (!p) return;
+            const S = this.nState, L = S.meal_labels;
+            const range = `${this.fmtDay(p.days[0].date)} – ${this.fmtDay(p.days[p.days.length - 1].date)}`;
+            const head = (title) => `<div class="r-head"><h1>${title}</h1><div class="meta">Plan ${range}<br>gotowanie: ${this.fmtDay(p.start)}</div></div>`;
+            const foot = `<p class="r-foot">Plan orientacyjny, nie porada medyczna. Sód do ${S.limits.sodium_max_mg} mg, potas od ${S.limits.potassium_min_mg} mg dziennie –
+                przy chorobach nerek lub lekach zatrzymujących potas ustal limit z lekarzem. Nie dosalaj; przyprawy bez soli.</p>`;
+            let html;
+            if (kind === 'shop') {
+                const cats = p.shopping.map(c => `<div class="n-p-cat"><h2>${nEsc(c.category)}</h2><ul>` + c.items.map(i =>
+                    `<li><span class="n-box"></span><b>${nEsc(i.name)}</b> – ${nEsc(i.buy)}` +
+                    (i.buy.startsWith('sprawdź') ? '' : ` <small>(${i.g} g${i.leftover_g ? `, zostanie ${i.leftover_g} g` : ''})</small>`) +
+                    (i.note ? `<br><small>${nEsc(i.note)}</small>` : '') + `</li>`).join('') + `</ul></div>`).join('');
+                const menu = N_MEALS.map(m => `${L[m]}: <b>${nEsc(p.recipes[m].name)}</b>`).join(' · ');
+                html = `<section class="r-page">${head('Lista zakupów')}<p>${menu}</p><div class="n-p-shop">${cats}</div>${foot}</section>`;
+            } else {
+                const pages = N_MEALS.map(m => {
+                    const r = p.recipes[m];
+                    const rows = p.days.map(d => `<tr><td>${this.fmtDay(d.date)}${d.type === 'training' ? ' 🏃' : ''}</td><td>${d.boxes[m].kcal} kcal</td>
+                        <td>${d.boxes[m].share}%</td><td>${d.boxes[m].frozen ? '❄ zamroź' : 'lodówka'}</td><td class="n-blank">${this.potW[m] ? this.nBoxG(m, d.boxes[m].share) + ' g' : ''}</td></tr>`).join('');
+                    const extra = r.extra_portions ? `<tr><td colspan="2">${r.extra_portions} × do zamrażarki</td><td>po ${r.extra_share}%</td><td>❄ do ${this.fmtDay(r.eat_by)}</td><td class="n-blank"></td></tr>` : '';
+                    return `<section class="r-page">${head(`${L[m]}: ${nEsc(r.name)}`)}
+                        <div class="n-p-cols"><div><h2>Składniki (cały garnek, ${r.pot_kcal} kcal)</h2><ul>` +
+                        r.ingredients.map(i => `<li><b>${i.g} g</b> ${nEsc(i.name)} <small>${nEsc(i.pieces || '')}</small></li>`).join('') + `</ul>` +
+                        (r.swaps.length ? `<p><small>Zamiana: ${r.swaps.map(s => nEsc(s[0]) + ' → ' + nEsc(s[1])).join(', ')}</small></p>` : '') +
+                        `</div><div><h2>Kroki</h2><ol>${r.steps.map(s => `<li>${nEsc(s)}</li>`).join('')}</ol>` +
+                        `<p>${r.microwave_tip ? '🔥 ' + nEsc(r.microwave_tip) : '🥶 Na zimno.'}</p>` +
+                        (r.freezer_tip ? `<p>❄ ${nEsc(r.freezer_tip)}</p>` : '') + (r.note ? `<p>📝 ${nEsc(r.note)}</p>` : '') + `</div></div>
+                        <h2>Pudełka</h2><p>Zważ garnek bez naczynia: <span class="n-line">${this.potW[m] ? this.potW[m] + ' g' : ''}</span> g. Pudełko = waga × udział.</p>
+                        <table class="r-kpis n-p-boxes"><tr><th>Dzień</th><th>kcal</th><th>Udział</th><th>Gdzie</th><th>Waga pudełka</th></tr>${rows}${extra}</table>
+                        ${foot}</section>`;
+                });
+                const labels = [];
+                N_MEALS.forEach(m => {
+                    const r = p.recipes[m];
+                    p.days.filter(d => d.boxes[m].frozen).forEach(d => labels.push({ name: r.name, kcal: d.boxes[m].kcal, when: `na ${this.fmtDay(d.date)}`, by: this.nAddDays(p.start, 90) }));
+                    for (let i = 0; i < (r.extra_portions || 0); i++) labels.push({ name: r.name, kcal: Math.round(r.pot_kcal * r.extra_share / 100), when: 'zapas', by: r.eat_by });
+                });
+                if (labels.length) pages.push(`<section class="r-page">${head('Etykiety do zamrażarki')}<div class="n-p-labels">` + labels.map(l =>
+                    `<div class="n-p-label"><b>${nEsc(l.name)}</b><br>${l.kcal} kcal · ${l.when}<br>ugotowane ${this.fmtDay(p.start)} · zjeść do ${this.fmtDay(l.by)}<br><small>Rozmrażaj w lodówce przez noc.</small></div>`).join('') + `</div></section>`);
+                html = pages.join('');
+            }
+            document.getElementById('report').innerHTML = html;
+            window.print();
+        },
+    };
+}
+</script>

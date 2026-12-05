@@ -59,6 +59,81 @@
         .r-how b { color: #1f77b4; }
         .r-how ul { margin: 1mm 0 0 4mm; padding: 0; }
         .r-foot { font-size: 8.5pt; color: #666; }
+        /* --- zakładki i moduł żywieniowy --- */
+        .tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+        .tabs button { width: auto; margin: 0; padding: 9px 18px; background: #dfe7f0; color: #2c3e50; border-radius: 6px; }
+        .tabs button.on { background: #1f77b4; color: white; }
+        select, textarea { padding: 9px; width: 100%; box-sizing: border-box; margin-top: 5px; font: inherit; }
+        button:disabled { opacity: .55; cursor: default; }
+        .n-grid { display: grid; grid-template-columns: 1fr; gap: 16px; margin-bottom: 16px; }
+        @media (min-width: 1100px) { .n-grid { grid-template-columns: 1.1fr 1fr 1fr; } }
+        .n-sec { margin-bottom: 16px; }
+        .n-h { margin: 0 0 10px; font-size: 1.05em; }
+        details.n-sec > summary { cursor: pointer; }
+        .n-err { background: #fee; color: #c00; margin-bottom: 12px; }
+        .n-msg { background: #e9f7ec; border-left: 4px solid #2ca02c; padding: 10px 14px; border-radius: 6px; margin-bottom: 14px; cursor: pointer; }
+        .n-today { margin-top: 10px; display: grid; gap: 6px; }
+        .n-tick { display: flex; gap: 8px; align-items: flex-start; font-size: .92em; color: #2c3e50; cursor: pointer; }
+        .n-tick input, .n-check input, .n-ticks input { width: auto; margin: 2px 0 0; }
+        .n-tick.done span { color: #7f8c8d; text-decoration: line-through; }
+        .n-out, .n-hint { font-size: .88em; margin-top: 8px; }
+        .n-out a { color: #d62728; text-decoration: none; margin-left: 6px; }
+        .n-hint { color: #8a5a00; }
+        .n-form .grid-2 { margin-bottom: 8px; }
+        .n-check { display: flex; gap: 8px; align-items: center; margin-top: 6px; }
+        .n-tbl { width: 100%; border-collapse: collapse; font-size: .9em; margin-bottom: 8px; }
+        .n-tbl th, .n-tbl td { text-align: left; padding: 4px 6px; border-bottom: 1px solid #eef0f3; }
+        .n-tbl th { color: #7f8c8d; font-weight: 600; }
+        .n-gen { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 12px; }
+        .n-seg { display: flex; gap: 6px; }
+        .n-seg button, .n-pick button { margin-top: 5px; padding: 9px 10px; background: #dfe7f0; color: #2c3e50; }
+        .n-seg button.on { background: #1f77b4; color: white; }
+        .n-pick { display: flex; gap: 6px; } .n-pick button { width: auto; }
+        .n-days { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0 14px; }
+        .n-day { width: auto; margin: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; background: #eef2f6; color: #2c3e50; border-radius: 6px; min-width: 96px; font-weight: normal; }
+        .n-day.train { background: #fff1e0; box-shadow: inset 0 0 0 2px #e67e22; }
+        .n-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+        .n-actions { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+        .n-actions a { color: #1f77b4; text-decoration: none; font-weight: bold; font-size: .9em; }
+        .n-actions select { width: auto; margin: 0; }
+        .n-warn { background: #fff6e5; border-left: 3px solid #e67e22; padding: 6px 10px; margin: 6px 0; font-size: .88em; }
+        .n-scroll { overflow-x: auto; }
+        .n-days-tbl { width: 100%; border-collapse: collapse; font-size: .88em; margin-top: 10px; font-variant-numeric: tabular-nums; }
+        .n-days-tbl th, .n-days-tbl td { padding: 6px 8px; border-bottom: 1px solid #eef0f3; text-align: left; vertical-align: top; }
+        .n-days-tbl th { color: #7f8c8d; font-weight: 600; }
+        .n-days-tbl tr.today { background: #f3f9ff; }
+        .n-days-tbl td.bad { color: #d62728; font-weight: bold; }
+        .n-ticks { white-space: nowrap; }
+        .n-recipes { display: grid; grid-template-columns: 1fr; gap: 14px; margin: 16px 0; }
+        @media (min-width: 1100px) { .n-recipes { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+        .n-recipe { background: #fbfcfd; border: 1px solid #eef0f3; box-shadow: none; }
+        .n-recipe h4 { margin: 0 0 6px; }
+        .n-ingr, .n-steps { font-size: .88em; padding-left: 20px; margin: 8px 0; line-height: 1.5; }
+        .n-pot { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: .85em; margin-top: 8px; }
+        .n-pot input { width: 120px; margin: 0; padding: 6px; }
+        .n-note { color: #6b4fa0; }
+        .n-shop { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; font-size: .9em; }
+        .n-shop h4 { margin: 0 0 4px; } .n-shop ul { margin: 0; padding-left: 18px; line-height: 1.6; }
+        .n-plist { font-size: .9em; } .n-plist a { color: #d62728; text-decoration: none; margin-left: 6px; }
+        .n-rlist { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 10px; margin-bottom: 12px; }
+        .n-rcard { border: 1px solid #eef0f3; border-radius: 6px; padding: 8px 10px; font-size: .9em; }
+        .n-rcard.off { opacity: .6; background: #fafafa; }
+        .n-rcard input { padding: 6px; font-size: .9em; }
+        .n-rtop { display: flex; gap: 6px; align-items: baseline; }
+        .n-thumb { width: auto; margin: 0 0 0 auto; padding: 2px 8px; background: #eef2f6; filter: grayscale(1); }
+        .n-thumb.on { background: #fde2e2; filter: none; }
+        /* wydruk żywienia */
+        .n-p-shop { columns: 2; column-gap: 8mm; }
+        .n-p-cat { break-inside: avoid; margin-bottom: 4mm; }
+        .n-p-cat h2, .r-page h2 { font-size: 11.5pt; margin: 2mm 0; }
+        .n-p-cat ul, .n-p-cols ul, .n-p-cols ol { margin: 0; padding-left: 5mm; }
+        .n-p-cat li { list-style: none; margin-left: -5mm; padding: .6mm 0; }
+        .n-box { display: inline-block; width: 3.2mm; height: 3.2mm; border: 1px solid #555; margin-right: 2mm; vertical-align: -0.4mm; }
+        .n-p-cols { display: grid; grid-template-columns: 1fr 1.3fr; gap: 6mm; }
+        .n-line { display: inline-block; min-width: 30mm; border-bottom: 1px solid #555; }
+        .n-p-boxes td.n-blank { border-bottom: 1px solid #555; min-width: 30mm; }
+        .n-p-labels { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 3mm; }
+        .n-p-label { border: 1px dashed #777; padding: 3mm; font-size: 9pt; break-inside: avoid; }
         @media print {
             @page { size: A4 portrait; margin: 12mm; }
             body { background: white; padding: 0; }
@@ -108,18 +183,23 @@
     </div>
 
     <div x-show="dataLoaded" x-cloak>
+        <div class="tabs">
+            <button type="button" :class="{on: tab === 'dash'}" @click="showTab('dash')">📈 Dashboard</button>
+            <button type="button" :class="{on: tab === 'food'}" @click="showTab('food')">🥗 Żywienie</button>
+        </div>
         <div class="card" style="background: #e6f2ff; border-left: 4px solid #1f77b4; padding: 12px; margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
             <span style="font-size: 0.9em;"><strong>Fizjologia:</strong> HR Rest <span x-text="debug.hr_rest"></span> | HR Max <span x-text="debug.hr_max"></span>
                 <template x-if="k.hr_max_tanaka"><span> (wiekowe ok. <span x-text="k.hr_max_tanaka"></span>)</span></template>
                 | Zapytań do Garmina: <span x-text="sync.calls"></span>
                 <template x-for="n in (sync.notes || [])"><span style="color:#b36b00;"> ⚠ <span x-text="n"></span></span></template></span>
             <span style="display: flex; gap: 14px; align-items: center;">
-                <a href="#" @click.prevent="printReport()" style="color: #1f77b4; text-decoration: none; font-weight: bold; font-size: 0.9em;"
+                <a href="#" x-show="tab === 'dash'" @click.prevent="printReport()" style="color: #1f77b4; text-decoration: none; font-weight: bold; font-size: 0.9em;"
                    x-text="reportBusy ? '⏳ Przygotowuję raport…' : '📄 Raport PDF'"></a>
                 <a href="#" @click.prevent="reset()" style="color: #d62728; text-decoration: none; font-weight: bold; font-size: 0.9em;">[ Wyloguj / Zamknij ]</a>
             </span>
         </div>
 
+        <div x-show="tab === 'dash'">
         <!-- KAFELKI -->
         <div class="kpi-grid">
             <div class="card kpi">
@@ -229,12 +309,17 @@
             traktuj je jako miarę formy, nie cel do pobiegnięcia. Beta-blokery zaniżają tętno i zawyżają szacunki oparte na HR.
             Cel BMI: WHO 18,5–24,9; dla 65+ przyjęto 23–27. To nie jest porada medyczna.
         </p>
+        </div>
+        <div x-show="tab === 'food'">
+            {% include "nutrition.html" %}
+        </div>
     </div>
 
     <!-- Raport: wypełniany przez printReport(), widoczny tylko w druku -->
     <div id="report"></div>
 </div>
 
+{% include "nutrition_js.html" %}
 <script>
 const CHART_IDS = ['chart-heatmap', 'chart-endurance', 'chart-pred', 'chart-vo2', 'chart-pace-ref', 'chart-dec', 'chart-ef',
                    'chart-rhr', 'chart-weight', 'chart-cap', 'chart-mmp', 'chart-pow', 'chart-biomech'];
@@ -255,6 +340,7 @@ document.addEventListener('alpine:init', () => {
     try { saved = JSON.parse(localStorage.getItem(STORE_KEY) || '{}'); } catch (e) { saved = {}; }
 
     Alpine.data('dashboard', () => ({
+        ...nutritionMixin(),
         email: saved.email || '', password: '', startDate: formatDate(pastDate), endDate: formatDate(today),
         hrRest: saved.hrRest || '', hrMax: saved.hrMax || '', hrCap: saved.hrCap || '', waistCm: saved.waistCm || '',
         loading: false, dataLoaded: false, error: '', debug: {}, sync: {}, k: {}, data: null, extraDrawn: false, reportBusy: false,
@@ -297,6 +383,7 @@ document.addEventListener('alpine:init', () => {
                     throw new Error(`Błąd serwera (HTTP ${response.status}).`);
                 }
                 const data = await response.json();
+                this.session = data.session || ''; this.nState = null;
                 this.data = data; this.debug = data.debug; this.sync = data.sync || {}; this.k = data.kpi || {};
                 this.extraDrawn = false;
                 this.loading = false;
@@ -685,6 +772,8 @@ document.addEventListener('alpine:init', () => {
         },
 
         reset() {
+            if (this.session) fetch('/api/logout', { method: 'POST', headers: { 'Authorization': 'Bearer ' + this.session } }).catch(() => {});
+            this.session = ''; this.nState = null; this.tab = 'dash'; this.nErr = ''; this.nMsg = '';
             if (this._onResize) { window.removeEventListener('resize', this._onResize); this._onResize = null; }
             this.dataLoaded = false; this.data = null; this.k = {};
             CHART_IDS.forEach(id => { const el = document.getElementById(id); if (el) Plotly.purge(el); });
