@@ -1,3 +1,5 @@
+import base64
+import binascii
 import logging
 import threading
 from datetime import date, timedelta
@@ -18,7 +20,7 @@ import store
 import sync
 from pydantic import BaseModel, ConfigDict, Field
 
-from nutrition import catalog, finder, prefs, proposals, service
+from nutrition import catalog, finder, pantry, prefs, proposals, service
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("biegam")
@@ -287,6 +289,83 @@ def nutrition_freezer_remove(body: FreezerRemoveIn, authorization: str = Header(
     email = _user(authorization)
     _nutrition(service.freezer_remove, email, body.id, body.reason)
     return {"freezer": service.freezer_list(email, date.today())}
+
+
+class PantrySetIn(_Body):
+    food_id: str
+    grams: float | None = None              # None = usuń (stan nieznany)
+
+
+class BoughtIn(_Body):
+    start: str
+    food_id: str
+    on: bool
+
+
+class CookedIn(_Body):
+    start: str
+    on: bool
+
+
+class ReceiptReadIn(_Body):
+    image: str = Field(max_length=7_500_000)   # base64; przeglądarka zmniejsza zdjęcie
+    media_type: str
+
+
+class ReceiptLineIn(_Body):
+    text: str = ""
+    name: str = ""
+    food_id: str = ""
+    loose: bool = False
+    count: float = 0
+    package_g: float = 0
+    unit_price: float = 0
+    discount: float = 0
+    to_pantry: bool = False
+
+
+class ReceiptApplyIn(_Body):
+    store: str
+    date: str
+    lines: list[ReceiptLineIn] = Field(max_length=100)
+
+
+@app.post("/api/nutrition/pantry/set")
+def nutrition_pantry_set(body: PantrySetIn, authorization: str = Header(None)):
+    email = _user(authorization)
+    _nutrition(pantry.set_stock, email, body.food_id, body.grams)
+    return {"pantry": pantry.listing(email)}
+
+
+@app.post("/api/nutrition/plan/bought")
+def nutrition_plan_bought(body: BoughtIn, authorization: str = Header(None)):
+    email = _user(authorization)
+    _nutrition(pantry.set_bought, email, body.start, body.food_id, body.on)
+    return service.state(email, date.today(), body.start)
+
+
+@app.post("/api/nutrition/plan/cooked")
+def nutrition_plan_cooked(body: CookedIn, authorization: str = Header(None)):
+    email = _user(authorization)
+    _nutrition(pantry.set_cooked, email, body.start, body.on)
+    return service.state(email, date.today(), body.start)
+
+
+@app.post("/api/nutrition/receipt/read")
+def nutrition_receipt_read(body: ReceiptReadIn, authorization: str = Header(None)):
+    email = _user(authorization)
+    try:
+        data = base64.b64decode(body.image, validate=True)
+    except (binascii.Error, ValueError):
+        raise HTTPException(422, "Uszkodzone zdjęcie.")
+    return _nutrition(pantry.read_receipt, email, data, body.media_type)
+
+
+@app.post("/api/nutrition/receipt/apply")
+def nutrition_receipt_apply(body: ReceiptApplyIn, authorization: str = Header(None)):
+    email = _user(authorization)
+    result = _nutrition(pantry.apply_receipt, email, body.model_dump())
+    return {"result": result, "pantry": pantry.listing(email)}
 
 
 class ProposeIn(_Body):

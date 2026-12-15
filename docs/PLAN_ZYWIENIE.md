@@ -276,6 +276,31 @@ Zależności: dochodzi tylko `PyYAML` (Etap 4: `anthropic`).
 - **Nie pobierać cen automatycznie:** Biedronka nie podaje cen na stronie, a sklep
   Auchan blokuje seryjne zapytania (HTTP 405). Aktualizacja ręczna, z paragonu.
 
+## Szafka (grudzień 2026)
+
+Pierwszy paragon pokazał, że bez stanu zapasów lista zakupów każe co tydzień kupować
+makaron i przyprawy, które już leżą w domu. Szafka liczy więc **tylko to, co leży
+tygodniami**: kategorie „Suche i sypkie”, „Przyprawy i tłuszcze” i mrożonki
+(`catalog.tracked`). Lodówki dalej nie pilnujemy: świeże kupujesz pod plan.
+
+- **Stan nieznany ≠ 0 g.** Produktu bez wpisu w szafce aplikacja nie liczy – lista
+  zakupów działa jak dawniej (przyprawy: „sprawdź w szafce”). 0 g = „skończyło się”.
+- **Lista zakupów** odejmuje znany stan: „masz w szafce” albo tylko brakująca część;
+  szacunek paragonu liczy już tylko to, co trzeba dokupić.
+- **„Kupione”** przy pozycji: produkt z szafki dostaje całe opakowania z paragonu
+  (`pantry.bought_grams`), świeży tylko ptaszek. Odznaczenie cofa dokładnie tyle samo.
+- **„Ugotowane”** przy planie zdejmuje ze szafki składniki garnków – tylko produkty
+  o znanym stanie; odznaczenie oddaje to, co zdjęto (`plan["cooked"]`).
+- **Planer woli zapasy, bez przymusu:** przepis, którego śledzone składniki (bez przypraw)
+  masz w szafce, „udaje” w rotacji, że jedliśmy go do 7 dni wcześniej
+  (`planner.rotation_key`, `STOCK_BONUS_DAYS`).
+- **Paragon ze zdjęcia** (Claude, jedno zapytanie): przeglądarka zmniejsza zdjęcie,
+  Claude zwraca pozycje dopasowane do bazy (structured output), Ty poprawiasz produkt,
+  ilość i „do szafki”. Zapis dodaje zaznaczone pozycje do szafki i zapisuje ceny w tabeli
+  `price_obs` (wspólnej – cena w sklepie jest dla wszystkich ta sama): półkową i osobno
+  „po rabacie” (`promo`). `catalog.prices()` stawia je przed `prices.yaml`, więc ceny
+  z paragonu stają się cenami odniesienia. Towar na wagę: cena za kg, liczony za masę.
+
 ## Uwagi zdrowotne (do stopki wydruku)
 
 - Cel potasu > 4000 mg jest typowy dla DASH, ale **przy chorobie nerek albo

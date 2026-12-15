@@ -53,11 +53,34 @@ def _fits(c: Choice, days: int) -> bool:
     return c.recipe.fridge_days >= days or c.recipe.freezable
 
 
-def pick_breakfasts(choices: list[Choice], days: int, last_used: dict[str, str]) -> list[Choice]:
+STOCK_BONUS_DAYS = 7      # przepis zużywający zapasy z szafki „udaje”, że jedliśmy go do 7 dni wcześniej
+
+
+def stock_coverage(c: Choice, stock: dict[str, float] | None) -> float:
+    """Jaką część (wagowo) śledzonych składników przepisu masz w szafce, 0–1.
+    Bez przypraw i tłuszczów – są w każdym przepisie i nie mówią nic o zużywaniu zapasów."""
+    if not stock:
+        return 0.0
+    fs = catalog.foods()
+    items = [(f, g) for f, g in c.ingredients.items() if catalog.tracked(f) and fs[f].category not in PANTRY]
+    total = sum(g for _, g in items)
+    return sum(min(stock.get(f, 0), g) for f, g in items) / total if total else 0.0
+
+
+def rotation_key(c: Choice, last_used: dict[str, str], stock: dict[str, float] | None = None) -> tuple:
+    """Kolejność wyboru: najpierw nigdy niejedzone, potem najdawniej jedzone; zapasy z szafki
+    przesuwają przepis o najwyżej STOCK_BONUS_DAYS dni do przodu (preferencja, nie przymus)."""
+    d = last_used.get(c.id)
+    day = date.fromisoformat(d).toordinal() - STOCK_BONUS_DAYS * stock_coverage(c, stock) if d else float("-inf")
+    return day, -stock_coverage(c, stock), c.id
+
+
+def pick_breakfasts(choices: list[Choice], days: int, last_used: dict[str, str],
+                    stock: dict[str, float] | None = None) -> list[Choice]:
     """Dwa śniadania na zmianę (najdawniej jedzone); jedno, jeśli tylko jedno jest dostępne.
     Co najmniej jedno musi wytrzymać do ostatniego dnia planu."""
     ok = [c for c in choices if c.available and c.recipe.meal == "breakfast"]
-    ok.sort(key=lambda c: (last_used.get(c.id, ""), c.id))
+    ok.sort(key=lambda c: rotation_key(c, last_used, stock))
     return ensure_lasting_breakfast(ok[:2], 0, ok, days)
 
 
@@ -71,11 +94,11 @@ def ensure_lasting_breakfast(bf: list[Choice], keep: int, ordered: list[Choice],
 
 
 def pick_mains(choices: list[Choice], k: int, days: int, last_used: dict[str, str],
-               exclude: set[str] = frozenset()) -> list[Choice]:
+               exclude: set[str] = frozenset(), stock: dict[str, float] | None = None) -> list[Choice]:
     """k dań obiadowych (obiady i kolacje to jedna pula): najdawniej jedzone, bez tych,
     które i tak są w tym planie z zamrażarki; przy k ≥ 2 co najmniej jedno z każdego rodzaju."""
     ok = [c for c in choices if c.available and c.recipe.meal != "breakfast" and c.id not in exclude]
-    ok.sort(key=lambda c: (not _fits(c, days), last_used.get(c.id, ""), c.id))
+    ok.sort(key=lambda c: (not _fits(c, days), *rotation_key(c, last_used, stock)))
     out = []
     for c in ok:
         if len(out) >= k:
@@ -209,9 +232,9 @@ def _pieces(g: float, piece_g: float | None, piece_name: str | None) -> str | No
     return f"≈ {txt} {_plural(piece_name, 2 if half else whole)}"     # 1½ cytryny, 2½ łodygi
 
 
-def _buy(g: float, food) -> tuple[str, int]:
-    """Tekst na listę zakupów i ile zostanie z opakowania (g)."""
-    if food.category in PANTRY:
+def _buy(g: float, food, known: bool = False) -> tuple[str, int]:
+    """Tekst na listę zakupów i ile zostanie z opakowania (g). known: stan szafki jest znany."""
+    if food.category in PANTRY and not known:
         return f"sprawdź w szafce ({g:g} g)", 0
     if food.package_g:
         n = max(1, math.ceil(g / food.package_g - 0.05))     # 5% luzu: 410 g z 400 g = 1 opakowanie
@@ -284,7 +307,7 @@ def _split(n: int, k: int) -> list[int]:
 
 def build_plan(start: date, day_types: list[str], targets: dict[str, int], breakfasts: list[Choice],
                mains: list[Choice], weight_kg: float | None, floor_kcal: int, freezer: list[dict] | None = None,
-               adjust: list[int] | None = None, freeze: str = "half") -> dict:
+               adjust: list[int] | None = None, freeze: str = "half", pantry: dict[str, float] | None = None) -> dict:
     """Plan na len(day_types) dni od `start` (dzień gotowania = start).
 
     breakfasts: 1–2 garnki śniadaniowe (na zmianę); mains: 1–3 garnki obiadowe (obiady
@@ -424,12 +447,20 @@ def build_plan(start: date, day_types: list[str], targets: dict[str, int], break
     # --- lista zakupów wg działów sklepu
     order = ["Warzywa i owoce", "Mięso i nabiał", "Suche i sypkie", "Przyprawy i tłuszcze"]
     shop = {cat: [] for cat in order}
+    pantry = pantry or {}
     for fid, g in shopping_g.items():
         f = foods[fid]
-        txt, left = _buy(g, f)
+        have = pantry.get(fid) if catalog.tracked(fid) else None     # None = stan nieznany
+        need = g if have is None else (_round_g(g - have, 5) if g - have >= 1 else 0)
+        if need <= 0:
+            txt, left, receipt = f"masz w szafce ({_round_g(have, 5):g} g)", 0, None
+        else:
+            txt, left = _buy(need, f, known=have is not None)
+            receipt = None if f.category in PANTRY and have is None else receipt_line(fid, need)
         shop[f.category].append({"id": fid, "name": f.name, "g": g, "buy": txt,
+                                 "have": None if have is None else _round_g(min(have, g), 5), "need": need,
                                  "leftover_g": left if f.package_g and left >= 0.15 * f.package_g else 0,
-                                 "note": f.note, "receipt": None if f.category in PANTRY else receipt_line(fid, g)})
+                                 "note": f.note, "receipt": receipt})
     for items_ in shop.values():
         items_.sort(key=lambda x: x["name"])
 

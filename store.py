@@ -102,6 +102,22 @@ CREATE TABLE IF NOT EXISTS out_lookup (
     created_at  REAL NOT NULL,
     PRIMARY KEY (email, qkey)
 );
+CREATE TABLE IF NOT EXISTS pantry (
+    email       TEXT NOT NULL,
+    food_id     TEXT NOT NULL,           -- id z foods.yaml (tylko produkty „do szafki”: suche, przyprawy, mrożonki)
+    grams       REAL NOT NULL,           -- część jadalna; brak wiersza = stan nieznany (≠ 0 g)
+    updated_at  REAL NOT NULL,
+    PRIMARY KEY (email, food_id)
+);
+CREATE TABLE IF NOT EXISTS price_obs (
+    food_id     TEXT NOT NULL,           -- ceny sklepowe są wspólne dla wszystkich użytkowników
+    store       TEXT NOT NULL,
+    name        TEXT NOT NULL,           -- nazwa oferty (z paragonu, po poprawkach)
+    promo       INTEGER NOT NULL,        -- 0 = cena półkowa, 1 = po rabacie
+    data        TEXT NOT NULL,           -- JSON oferty jak w prices.yaml (source: paragon)
+    day         TEXT NOT NULL,
+    PRIMARY KEY (food_id, store, name, promo)
+);
 CREATE TABLE IF NOT EXISTS meta (
     scope  TEXT NOT NULL,                -- e-mail albo '*' dla całej aplikacji
     key    TEXT NOT NULL,
@@ -484,6 +500,57 @@ def save_lookup(email: str, qkey: str, data: dict) -> None:
         db.execute("INSERT INTO out_lookup(email, qkey, data, created_at) VALUES (?, ?, ?, ?) "
                    "ON CONFLICT(email, qkey) DO UPDATE SET data=excluded.data, created_at=excluded.created_at",
                    (email, qkey, json.dumps(data), time.time()))
+
+
+# --- szafka (inwentarz) ------------------------------------------------------
+
+def load_pantry(email: str) -> dict[str, float]:
+    with connect() as db:
+        rows = db.execute("SELECT food_id, grams FROM pantry WHERE email=?", (email,)).fetchall()
+    return {r["food_id"]: r["grams"] for r in rows}
+
+
+def set_pantry(email: str, food_id: str, grams: float | None) -> None:
+    """grams=None usuwa produkt (stan nieznany); 0 = „skończyło się”."""
+    with connect() as db:
+        if grams is None:
+            db.execute("DELETE FROM pantry WHERE email=? AND food_id=?", (email, food_id))
+        else:
+            db.execute("INSERT OR REPLACE INTO pantry(email, food_id, grams, updated_at) VALUES (?, ?, ?, ?)",
+                       (email, food_id, max(0.0, grams), time.time()))
+
+
+def change_pantry(email: str, deltas: dict[str, float], only_known: bool = False) -> dict[str, float]:
+    """Dodaje/odejmuje gramy (nie schodzi poniżej 0). only_known: pomija produkty bez stanu.
+    Zwraca faktyczne zmiany (do cofnięcia)."""
+    done = {}
+    with connect() as db:
+        for fid, d in deltas.items():
+            row = db.execute("SELECT grams FROM pantry WHERE email=? AND food_id=?", (email, fid)).fetchone()
+            if row is None and only_known:
+                continue
+            old = row["grams"] if row else 0.0
+            new = max(0.0, old + d)
+            db.execute("INSERT OR REPLACE INTO pantry(email, food_id, grams, updated_at) VALUES (?, ?, ?, ?)",
+                       (email, fid, new, time.time()))
+            done[fid] = new - old
+    return done
+
+
+def save_price_obs(food_id: str, offer: dict) -> None:
+    with connect() as db:
+        db.execute("INSERT OR REPLACE INTO price_obs(food_id, store, name, promo, data, day) VALUES (?, ?, ?, ?, ?, ?)",
+                   (food_id, offer["store"], offer["name"], int(offer.get("promo", False)), json.dumps(offer), offer["date"]))
+
+
+def load_price_obs() -> dict[str, list[dict]]:
+    """{food_id: [oferty]}: ceny półkowe od najnowszej, potem ceny po rabacie."""
+    with connect() as db:
+        rows = db.execute("SELECT food_id, data FROM price_obs ORDER BY promo, day DESC, rowid DESC").fetchall()
+    out: dict[str, list[dict]] = {}
+    for r in rows:
+        out.setdefault(r["food_id"], []).append(json.loads(r["data"]))
+    return out
 
 
 def recent_lookups(email: str, limit: int = 10) -> list[dict]:

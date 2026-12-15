@@ -236,13 +236,19 @@
 
         <h3 class="n-h">🛒 Lista zakupów</h3>
         <p class="sub" x-show="nState.plan.cost">Szacunek paragonu: <b x-text="nState.plan.cost && nZl(nState.plan.cost.receipt)"></b>
-            – całe opakowania wg cen odniesienia (na wagę: za masę z obierkami), bez przypraw i tłuszczów z szafki.
+            – całe opakowania wg cen odniesienia (na wagę: za masę z obierkami), bez tego, co masz w szafce,
+            i bez przypraw i tłuszczów, których stanu szafka nie zna.
             Część opakowań zostanie na następny raz, dlatego to więcej niż koszt gotowania.</p>
+        <p class="sub">Zaznacz „kupione” – produkty z szafki (suche, puszki, przyprawy, mrożonki) trafią do jej stanu.
+            <label class="n-cooked"><input type="checkbox" :checked="nState.plan.cooked != null" @change="nCooked($event.target.checked)">
+            ✅ Ugotowane – zdejmij zużyte składniki ze szafki</label></p>
         <div class="n-shop">
             <template x-for="c in nState.plan.shopping" :key="c.category">
                 <div><h4 x-text="c.category"></h4>
                     <ul><template x-for="i in c.items" :key="i.id">
-                        <li><b x-text="i.name"></b> – <span x-text="i.buy"></span> <small x-show="!i.buy.startsWith('sprawdź')" x-text="'(' + i.g + ' g' + (i.leftover_g ? ', zostanie ' + i.leftover_g + ' g' : '') + ')'"></small>
+                        <li :class="{ 'n-bought': nIsBought(i.id), 'n-have': i.need === 0 }">
+                            <input type="checkbox" :checked="nIsBought(i.id)" @change="nBought(i.id, $event.target.checked)" title="kupione">
+                            <b x-text="i.name"></b> – <span x-text="i.buy"></span> <small x-show="!i.buy.startsWith('sprawdź') && i.need !== 0" x-text="'(' + (i.have ? 'potrzeba ' + i.g + ' g, w szafce ' + i.have + ' g' : i.g + ' g') + (i.leftover_g ? ', zostanie ' + i.leftover_g + ' g' : '') + ')'"></small>
                             <small x-show="i.receipt" :title="i.receipt && (i.receipt.store + ': ' + i.receipt.offer)"
                                    x-text="i.receipt && ('· ≈ ' + nZl(i.receipt.price) + (i.receipt.estimated ? '*' : ''))"></small></li>
                     </template></ul></div>
@@ -265,6 +271,65 @@
                         <a href="#" @click.prevent="nFreezerRemove(x.id, 'taken')">wyjęte</a> · <a href="#" @click.prevent="nFreezerRemove(x.id, 'discarded')">wyrzucone</a></span>
                 </div>
             </template>
+        </div>
+    </div>
+
+    <!-- SZAFKA -->
+    <div class="card n-sec">
+        <h3 class="n-h">🥫 Szafka <small style="font-weight:normal" x-text="'(' + nState.pantry.length + ' ' + nPl(nState.pantry.length, 'produkt', 'produkty', 'produktów') + ')'"></small></h3>
+        <p class="sub">Suche, puszki, przyprawy, tłuszcze i mrożonki. Lista zakupów odejmuje to, co tu jest, a planer chętniej
+            wybiera przepisy, które zużywają zapasy. Produktu, którego tu nie ma, aplikacja nie liczy (stan nieznany) –
+            0 g znaczy „skończyło się”.</p>
+        <div class="n-pantry">
+            <template x-for="x in nState.pantry" :key="x.id">
+                <div class="n-pantry-item" :class="{ empty: !x.grams }">
+                    <span x-text="x.name"></span>
+                    <span><input type="number" min="0" step="10" :value="x.grams" @change="nPantrySet(x.id, $event.target.value)"> g
+                        <a href="#" title="nie śledź (stan nieznany)" @click.prevent="nPantrySet(x.id, null)">✕</a></span>
+                </div>
+            </template>
+        </div>
+        <div class="n-pantry-add">
+            <select x-model="pantryAdd.food">
+                <option value="">– dodaj produkt –</option>
+                <template x-for="f in nState.pantry_foods.filter(f => !nState.pantry.some(p => p.id === f.id))" :key="f.id">
+                    <option :value="f.id" x-text="f.name"></option>
+                </template>
+            </select>
+            <input type="number" min="0" step="10" placeholder="g" x-model="pantryAdd.grams">
+            <button class="btn" :disabled="!pantryAdd.food || pantryAdd.grams === ''" @click="nPantrySet(pantryAdd.food, pantryAdd.grams, true)">Dodaj</button>
+        </div>
+
+        <div x-show="nState.ai" class="n-receipt">
+            <h4>🧾 Paragon ze zdjęcia</h4>
+            <p class="sub">Claude odczyta pozycje i dopasuje je do bazy. Przed zapisem możesz poprawić produkt i ilość.
+                Zapis dodaje zaznaczone pozycje do szafki i zapisuje ceny (półkową i po rabacie).</p>
+            <input type="file" accept="image/*" @change="nReceiptFile($event)" :disabled="!!nAiBusy">
+            <span x-show="nAiBusy === 'receipt'" class="sub">Czytam paragon… (do minuty)</span>
+            <template x-if="receipt">
+                <div>
+                    <p class="sub" x-text="receipt.store + ' · ' + fmtDay(receipt.date) + ' · ' + receipt.lines.length + ' pozycji'"></p>
+                    <table class="n-rcpt">
+                        <tr><th>Paragon</th><th>Produkt w bazie</th><th>Ilość</th><th>Cena</th><th>Rabat</th><th>Do szafki</th></tr>
+                        <template x-for="(l, ix) in receipt.lines" :key="ix">
+                            <tr :class="{ skip: !l.food_id }">
+                                <td><span x-text="l.text"></span><br><small x-text="l.name"></small></td>
+                                <td><select x-model="l.food_id" @change="l.to_pantry = nTracked(l.food_id)">
+                                    <option value="">– pomiń –</option>
+                                    <template x-for="f in nState.foods" :key="f.id"><option :value="f.id" :selected="f.id === l.food_id" x-text="f.name"></option></template>
+                                </select></td>
+                                <td><input type="number" min="0" step="any" style="width:60px" x-model.number="l.count">
+                                    <small x-text="l.loose ? 'kg' : '× ' + l.package_g + ' g'"></small></td>
+                                <td x-text="nZl(l.unit_price) + (l.loose ? '/kg' : '')"></td>
+                                <td x-text="l.discount ? '−' + nZl(l.discount) : ''"></td>
+                                <td><input type="checkbox" x-model="l.to_pantry" :disabled="!nTracked(l.food_id)"></td>
+                            </tr>
+                        </template>
+                    </table>
+                    <button class="btn" @click="nReceiptApply()">Zapisz</button> <a href="#" @click.prevent="receipt = null">anuluj</a>
+                </div>
+            </template>
+            <p class="sub" x-show="receiptMsg" x-text="receiptMsg"></p>
         </div>
     </div>
 

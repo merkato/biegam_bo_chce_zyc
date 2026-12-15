@@ -32,10 +32,26 @@ def foods() -> dict[str, Food]:
     return {k: Food.model_validate(v) for k, v in _yaml(ROOT / "foods.yaml").items()}
 
 
+_observed: dict[str, list[dict]] = {}
+
+
+def observe(offers: dict[str, list[dict]]) -> None:
+    """Ceny z paragonów zapisane w bazie ({id: [oferty od najnowszej]}); idą przed prices.yaml."""
+    global _observed
+    if offers != _observed:
+        _observed = offers
+        prices.cache_clear()
+
+
 @lru_cache
 def prices() -> dict[str, Price]:
-    """Ceny z prices.yaml (id jak w foods.yaml)."""
-    return {k: Price.model_validate(v) for k, v in _yaml(ROOT / "prices.yaml").items()}
+    """Ceny z prices.yaml (id jak w foods.yaml) + ceny z paragonów (pierwsze = cena odniesienia)."""
+    out = {}
+    for k, v in _yaml(ROOT / "prices.yaml").items():
+        seen = {(o["store"], o["name"]) for o in _observed.get(k, [])}
+        offers = _observed.get(k, []) + [o for o in v["offers"] if (o["store"], o["name"]) not in seen]
+        out[k] = Price.model_validate({**v, "offers": offers})
+    return out
 
 
 @lru_cache
@@ -105,6 +121,16 @@ def cost(ingredients: dict[str, float]) -> float:
     Liczy zużytą część opakowania, nie cały paragon."""
     db = prices()
     return sum(db[fid].per_100g * grams / 100 for fid, grams in ingredients.items())
+
+
+PANTRY_CATEGORIES = ("Suche i sypkie", "Przyprawy i tłuszcze")
+
+
+def tracked(fid: str) -> bool:
+    """Produkt „do szafki”: suche, puszki, przyprawy, tłuszcze i mrożonki – leżą tygodniami.
+    Świeże warzywa, nabiał i mięso kupujemy pod plan, więc ich stanu nie liczymy."""
+    f = foods()[fid]
+    return f.category in PANTRY_CATEGORIES or "mrożon" in f.name.lower()
 
 
 def estimated_prices(ids) -> list[str]:

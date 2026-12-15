@@ -12,7 +12,7 @@ from datetime import date, timedelta
 
 import store
 
-from . import catalog, claude, energy, finder, planner, prefs, proposals
+from . import catalog, claude, energy, finder, pantry, planner, prefs, proposals
 from .schema import MEAL_LABELS, TRAIT_LABELS
 
 GOAL_META = "nutrition_goal"
@@ -126,6 +126,8 @@ def make_plan(email: str, today: date, start: date, day_types: list[str], breakf
     key = start.isoformat()
 
     store.reset_plan_freezer(email, key)            # ponowne ułożenie tego samego planu
+    catalog.observe(store.load_price_obs())
+    have = pantry.stock(email)
     stock = freezer_stock(email, start) if use_freezer else []
     plans = load_plans(email)
     used = last_used([p for p in plans if p["start"] != key])
@@ -134,14 +136,14 @@ def make_plan(email: str, today: date, start: date, day_types: list[str], breakf
 
     bf = [_choice(by_id, r, True) for r in (breakfasts or []) if r][:2]
     manual = len(bf)
-    auto = planner.pick_breakfasts(all_choices, n, used)
+    auto = planner.pick_breakfasts(all_choices, n, used, have)
     for c in auto:
         if len(bf) < 2 and c.id not in {x.id for x in bf}:
             bf.append(c)
     if not bf:
         raise ValueError("Brak dostępnego śniadania – sprawdź preferencje.")
     ordered = sorted((c for c in all_choices if c.available and c.recipe.meal == "breakfast"),
-                     key=lambda c: (used.get(c.id, ""), c.id))
+                     key=lambda c: planner.rotation_key(c, used, have))
     bf = planner.ensure_lasting_breakfast(bf, manual, ordered, n)
     if not any(c.recipe.fridge_days >= n or c.recipe.freezable for c in bf):
         raise ValueError(f"Na {n} dni co najmniej jedno śniadanie musi wytrzymać {n} dni w lodówce – wybierz inne.")
@@ -151,7 +153,8 @@ def make_plan(email: str, today: date, start: date, day_types: list[str], breakf
     if len({c.id for c in mn}) != len(mn):
         raise ValueError("Każde danie tylko raz.")
     frz = planner.choose_freezer(stock, n, k, {c.id for c in mn})
-    for c in planner.pick_mains(all_choices, k, n, used, exclude={c.id for c in mn} | {x["recipe_id"] for x in frz}):
+    for c in planner.pick_mains(all_choices, k, n, used, exclude={c.id for c in mn} | {x["recipe_id"] for x in frz},
+                                stock=have):
         if len(mn) < k:
             mn.append(c)
     if len(mn) < k:
@@ -162,7 +165,7 @@ def make_plan(email: str, today: date, start: date, day_types: list[str], breakf
     d = debt(email, start)
     adjust = planner.debt_adjustments(d["kcal"], day_types, targets)
     plan = planner.build_plan(start, day_types, targets, bf, mn, weight, s["expenditure"]["bmr_kcal"],
-                              freezer=frz, adjust=adjust, freeze=freeze)
+                              freezer=frz, adjust=adjust, freeze=freeze, pantry=have)
     applied = -sum(adjust)
     plan["meta"] = {"targets": targets, "goal": s["goal"], "debt_kcal": applied, "debt_ids": d["ids"] if applied else [],
                     "freeze": freeze}
@@ -361,6 +364,7 @@ def state(email: str, today: date, plan_start: str | None = None) -> dict:
         "default_days": cfg.plan.days,
         "default_main_pots": planner.default_main_pots(len(freezer_stock(email, start))),
         "freezer": freezer_list(email, today),
+        "pantry": pantry.listing(email), "pantry_foods": pantry.tracked_foods(),
         "ai": claude.enabled(),
         "proposals": proposals.listing(email),
         "lookups": finder.recent(email),

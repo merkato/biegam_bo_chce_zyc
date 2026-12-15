@@ -15,7 +15,7 @@ function nutritionMixin() {
         goalForm: { mode: 'garmin', rate: 0.1 },
         prefsEdit: { dislike_foods: {}, never_foods: {}, dislike_traits: {}, dislike_recipes: {}, recipe_notes: {}, general_notes: '' },
         newPref: { food: '', kind: 'dislike_foods', reason: '' },
-        potW: {},
+        potW: {}, pantryAdd: { food: '', grams: '' }, receipt: null, receiptMsg: '',
 
         showTab(t) {
             this.tab = t;
@@ -121,6 +121,50 @@ function nutritionMixin() {
             await this.nRun(async () => {
                 const r = await this.nApi('/api/nutrition/freezer/remove', { id, reason });
                 this.nState.freezer = r.freezer;
+            });
+        },
+
+        nIsBought(id) { const b = this.nState.plan && this.nState.plan.bought; return !!b && id in b; },
+        nTracked(id) { return !!id && this.nState.pantry_foods.some(f => f.id === id); },
+        async nBought(id, on) {
+            await this.nRun(async () => this.nApply(await this.nApi('/api/nutrition/plan/bought', { start: this.nState.plan.start, food_id: id, on })));
+        },
+        async nCooked(on) {
+            await this.nRun(async () => this.nApply(await this.nApi('/api/nutrition/plan/cooked', { start: this.nState.plan.start, on })));
+        },
+        async nPantrySet(id, grams, fromForm) {
+            await this.nRun(async () => {
+                const g = grams === null || grams === '' ? null : Number(grams);
+                const r = await this.nApi('/api/nutrition/pantry/set', { food_id: id, grams: g });
+                this.nState.pantry = r.pantry;
+                if (fromForm) this.pantryAdd = { food: '', grams: '' };
+            });
+        },
+        async nImageB64(file) {
+            // Zdjęcie z telefonu bywa > 5 MB (limit API) – zmniejszamy do 2400 px i JPEG.
+            const img = await createImageBitmap(file);
+            const s = Math.min(1, 2400 / Math.max(img.width, img.height));
+            const c = document.createElement('canvas');
+            c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
+            c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+            return c.toDataURL('image/jpeg', 0.85).split(',')[1];
+        },
+        async nReceiptFile(ev) {
+            const file = ev.target.files && ev.target.files[0];
+            ev.target.value = '';
+            if (!file) return;
+            this.nAiBusy = 'receipt'; this.nErr = ''; this.receipt = null; this.receiptMsg = '';
+            try {
+                this.receipt = await this.nApi('/api/nutrition/receipt/read', { image: await this.nImageB64(file), media_type: 'image/jpeg' });
+            } catch (e) { this.nErr = e.message; } finally { this.nAiBusy = ''; }
+        },
+        async nReceiptApply() {
+            await this.nRun(async () => {
+                const lines = this.receipt.lines.map(({ tracked, food_name, ...l }) => l);
+                const r = await this.nApi('/api/nutrition/receipt/apply', { store: this.receipt.store, date: this.receipt.date, lines });
+                this.nState.pantry = r.pantry; this.receipt = null;
+                const add = r.result.pantry.map(x => `${x.name} ${x.grams} g`).join(', ');
+                this.receiptMsg = `Zapisano ceny: ${r.result.prices}.` + (add ? ` Do szafki: ${add}.` : '');
             });
         },
 

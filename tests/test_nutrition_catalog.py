@@ -73,7 +73,7 @@ def test_every_food_has_a_price_and_no_orphans():
 def test_prices_have_dates_where_known():
     for fid, p in catalog.prices().items():
         for o in p.offers:
-            assert (o.date is not None) == (o.source in ("sklep", "gazetka", "artykul")), fid
+            assert (o.date is not None) == (o.source in ("paragon", "sklep", "gazetka", "artykul")), fid
 
 
 def test_cost_counts_waste_and_used_part_of_package():

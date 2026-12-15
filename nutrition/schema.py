@@ -50,7 +50,7 @@ class Offer(_Strict):
     name: str
     price: float = Field(gt=0)                              # zł
     grams: float = Field(gt=0)                              # masa, za którą jest cena (puszki: po odsączeniu)
-    source: Literal["sklep", "indeks", "gazetka", "artykul", "dostawa", "szacunek"]
+    source: Literal["paragon", "sklep", "indeks", "gazetka", "artykul", "dostawa", "szacunek"]
     date: str | None = None                                 # RRRR-MM-DD; None = dzień nieznany
     promo: bool = False
 

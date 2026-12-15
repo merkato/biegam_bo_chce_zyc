@@ -6,7 +6,8 @@
 # waste_pct – ile % kupionej masy to obierki, pestki, skórka (foods.yaml i przepisy
 #             liczą część jadalną, a w sklepie płacisz za całość).
 # grams     – masa, za którą jest cena (puszki: po odsączeniu).
-# source    – skąd cena: sklep (odczyt strony sklepu w dniu date), indeks (strona sklepu
+# source    – skąd cena: paragon (zakupy w dniu date; cena półkowa, a cena po rabacie
+#             jako osobna oferta promo), sklep (odczyt strony sklepu w dniu date), indeks (strona sklepu
 #             wg wyszukiwarki, dzień nieznany), gazetka (date = koniec ważności), artykul
 #             (cena z półki podana w prasie), dostawa (Wolt/Glovo, w sklepie może być
 #             inna), szacunek (NIE znaleziono ceny – wpisz z paragonu).
@@ -14,6 +15,7 @@
 cebula:
   waste_pct: 10
   offers:
+  - {store: Biedronka, name: "Cebula żółta luz", price: 3.99, grams: 1000, source: paragon, date: "2026-12-15"}
   - {store: Auchan, name: "Cebula Auchan 1 kg", price: 2.98, grams: 1000, source: sklep, date: "2026-12-15"}
 czosnek:
   waste_pct: 10
@@ -22,6 +24,7 @@ czosnek:
 marchew:
   waste_pct: 15
   offers:
+  - {store: Biedronka, name: "Marchew luz", price: 3.49, grams: 1000, source: paragon, date: "2026-12-15"}
   - {store: Auchan, name: "Marchew Auchan 1 kg", price: 2.89, grams: 1000, source: sklep, date: "2026-12-15"}
 papryka_czerwona:
   waste_pct: 18
@@ -66,6 +69,8 @@ szpinak_mrozony:
   - {store: Auchan, name: "Szpinak rozdrobniony Auchan 450 g", price: 3.44, grams: 450, source: sklep, date: "2026-12-15"}
 brokul_mrozony:
   offers:
+  - {store: Biedronka, name: "Brokuły mrożone 450 g", price: 4.99, grams: 450, source: paragon, date: "2026-12-15"}
+  - {store: Biedronka, name: "Brokuły mrożone 450 g (po rabacie, przy 2 szt.)", price: 3.9, grams: 450, source: paragon, date: "2026-12-15", promo: true}
   - {store: Auchan, name: "Brokuł różyczki Auchan 450 g", price: 4.99, grams: 450, source: sklep, date: "2026-12-15"}
 jagody_mrozone:
   offers:
@@ -77,6 +82,8 @@ jablko:
 banan:
   waste_pct: 35
   offers:
+  - {store: Biedronka, name: "Banany luz", price: 6.99, grams: 1000, source: paragon, date: "2026-12-15"}
+  - {store: Biedronka, name: "Banany luz (po rabacie)", price: 3.99, grams: 1000, source: paragon, date: "2026-12-15", promo: true}
   - {store: Auchan, name: "Banany na wagę", price: 5.98, grams: 1000, source: sklep, date: "2026-12-15"}
   - {store: Auchan, name: "Banany Premium na wagę", price: 3.99, grams: 1000, source: sklep, date: "2026-12-15"}
 cytryna_sok:
@@ -224,6 +231,7 @@ mintaj_mrozony:
   - {store: Auchan, name: "Mintaj filet bez skóry Auchan 450 g", price: 18.99, grams: 450, source: indeks}
 platki_owsiane:
   offers:
+  - {store: Biedronka, name: "Płatki owsiane górskie 500 g", price: 2.75, grams: 500, source: paragon, date: "2026-12-15"}
   - {store: Auchan, name: "Płatki owsiane górskie Auchan 500 g", price: 2.89, grams: 500, source: sklep, date: "2026-12-15"}
 kasza_jaglana:
   offers:
@@ -249,6 +257,8 @@ ryz_brazowy:
   - {store: Auchan, name: "Ryż brązowy Auchan 4 × 100 g", price: 3.29, grams: 400, source: sklep, date: "2026-12-15"}
 makaron_pelnoziarnisty:
   offers:
+  - {store: Biedronka, name: "Makaron pełnoziarnisty penne/fusilli 500 g", price: 4.59, grams: 500, source: paragon, date: "2026-12-15"}
+  - {store: Biedronka, name: "Makaron pełnoziarnisty 500 g (po rabacie, przy 2 szt.)", price: 3.86, grams: 500, source: paragon, date: "2026-12-15", promo: true}
   - {store: Auchan, name: "Świderki pełnoziarniste Auchan 400 g", price: 1.99, grams: 400, source: sklep, date: "2026-12-15"}
 soczewica_czerwona:
   offers:
@@ -276,10 +286,13 @@ ciecierzyca_puszka:
   - {store: Auchan, name: "Ciecierzyca Auchan 400 g (240 g po odsączeniu)", price: 2.99, grams: 240, source: indeks}
 tunczyk_puszka:
   offers:
+  - {store: Biedronka, name: "Tuńczyk w sosie własnym 185 g (130 g po odsączeniu)", price: 6.99, grams: 130, source: paragon, date: "2026-12-15"}
+  - {store: Biedronka, name: "Tuńczyk w sosie własnym 185 g (po rabacie, przy 2 szt.)", price: 5.59, grams: 130, source: paragon, date: "2026-12-15", promo: true}
   - {store: Auchan, name: "Tuńczyk kawałki w sosie własnym Auchan 170 g (120 g po odsączeniu)", price: 6.19, grams: 120, source: indeks}
   - {store: Auchan, name: "Tuńczyk rozdrobniony Auchan 170 g (120 g po odsączeniu)", price: 4.88, grams: 120, source: indeks}
 pomidory_krojone:
   offers:
+  - {store: Biedronka, name: "Pulpa pomidorowa 400 g", price: 3.29, grams: 400, source: paragon, date: "2026-12-15"}
   - {store: Auchan, name: "Pulpa pomidorowa Auchan 400 g (100% pomidorów)", price: 3.29, grams: 400, source: indeks}
 koncentrat_pomidorowy:
   offers:
@@ -331,6 +344,7 @@ sol:
   - {store: "-", name: "szacunek, do sprawdzenia", price: 1.99, grams: 1000, source: szacunek}
 papryka_slodka:
   offers:
+  - {store: Biedronka, name: "Papryka Kamis 16–20 g", price: 2.49, grams: 20, source: paragon, date: "2026-12-15"}
   - {store: Auchan, name: "Papryka słodka Auchan 110 g", price: 3.99, grams: 110, source: sklep, date: "2026-12-15"}
 papryka_wedzona:
   offers:
@@ -346,7 +360,7 @@ cynamon:
   - {store: "-", name: "szacunek, do sprawdzenia", price: 1.99, grams: 20, source: szacunek}
 pieprz:
   offers:
-  - {store: "-", name: "szacunek, do sprawdzenia", price: 1.99, grams: 20, source: szacunek}
+  - {store: Biedronka, name: "Pieprz Culineo 80 g", price: 3.99, grams: 80, source: paragon, date: "2026-12-15"}
 kurkuma:
   offers:
   - {store: "-", name: "szacunek, do sprawdzenia", price: 1.99, grams: 20, source: szacunek}
@@ -355,16 +369,16 @@ imbir_mielony:
   - {store: "-", name: "szacunek, do sprawdzenia", price: 1.99, grams: 20, source: szacunek}
 oregano:
   offers:
-  - {store: "-", name: "szacunek, do sprawdzenia", price: 1.69, grams: 10, source: szacunek}
+  - {store: Biedronka, name: "Oregano Kamis 8 g", price: 2.49, grams: 8, source: paragon, date: "2026-12-15"}
 majeranek:
   offers:
-  - {store: "-", name: "szacunek, do sprawdzenia", price: 1.69, grams: 10, source: szacunek}
+  - {store: Biedronka, name: "Majeranek Kamis 7 g", price: 2.49, grams: 7, source: paragon, date: "2026-12-15"}
 tymianek:
   offers:
-  - {store: "-", name: "szacunek, do sprawdzenia", price: 1.69, grams: 10, source: szacunek}
+  - {store: Biedronka, name: "Tymianek Kamis 8 g", price: 2.49, grams: 8, source: paragon, date: "2026-12-15"}
 bazylia:
   offers:
-  - {store: "-", name: "szacunek, do sprawdzenia", price: 1.69, grams: 10, source: szacunek}
+  - {store: Biedronka, name: "Bazylia Kamis 8 g", price: 2.49, grams: 8, source: paragon, date: "2026-12-15"}
 ocet_jablkowy:
   offers:
   - {store: "-", name: "szacunek, do sprawdzenia", price: 3.99, grams: 500, source: szacunek}
