@@ -142,12 +142,27 @@ function nutritionMixin() {
             });
         },
         async nLoadImage(file) {
-            try { return await createImageBitmap(file); } catch (e) {}
-            const url = URL.createObjectURL(file);           // starsze przeglądarki / inne formaty
+            // Zdjęcie z aparatu (np. 50 Mpx) w pełnym rozmiarze potrafi przekroczyć pamięć przeglądarki
+            // w telefonie – najpierw dekodujemy od razu pomniejszone, potem pełne, na końcu przez <img>.
+            const errs = [];
+            for (const opts of [{ resizeHeight: 1600, resizeQuality: 'high' }, null]) {
+                try { return await (opts ? createImageBitmap(file, opts) : createImageBitmap(file)); }
+                catch (e) { errs.push(e && (e.name || e.message) || 'błąd'); }
+            }
+            const url = URL.createObjectURL(file);
             try {
-                return await new Promise((ok, fail) => { const i = new Image(); i.onload = () => ok(i); i.onerror = fail; i.src = url; });
+                return await new Promise((ok, fail) => {
+                    const i = new Image();
+                    i.onload = () => ok(i); i.onerror = () => fail(new Error('img: nie da się zdekodować'));
+                    i.src = url;
+                });
             } catch (e) {
-                throw new Error('Przeglądarka nie umie otworzyć tego zdjęcia (np. HEIC z iPhone’a) – zapisz je jako JPEG albo zrób zrzut ekranu.');
+                errs.push(e.message);
+                const what = `${file.type || 'typ nieznany'}, ${(file.size / 1048576).toFixed(1)} MB; ${errs.join(' / ')}`;
+                const heic = /hei[cf]/i.test(file.type + file.name);
+                throw new Error((heic ? 'To zdjęcie HEIC – przeglądarka go nie otworzy. Zapisz je jako JPEG albo zrób zrzut ekranu.'
+                                      : 'Przeglądarka nie umie otworzyć tego zdjęcia – spróbuj zrzutu ekranu albo zdjęcia z aparatu w niższej rozdzielczości.')
+                                + ` (${what})`);
             } finally { URL.revokeObjectURL(url); }
         },
         async nImageB64(file) {
