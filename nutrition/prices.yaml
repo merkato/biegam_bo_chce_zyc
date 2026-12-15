@@ -1,0 +1,370 @@
+# Ceny produktów (zł) do liczenia kosztu posiłku. Klucze = id z foods.yaml.
+#
+# PIERWSZA oferta na liście jest ceną odniesienia (zwykle zwykła cena, nie promocja);
+# kolejne to inne sklepy, większe opakowania i promocje (promo: true).
+#
+# waste_pct – ile % kupionej masy to obierki, pestki, skórka (foods.yaml i przepisy
+#             liczą część jadalną, a w sklepie płacisz za całość).
+# grams     – masa, za którą jest cena (puszki: po odsączeniu).
+# source    – skąd cena: sklep (odczyt strony sklepu w dniu date), indeks (strona sklepu
+#             wg wyszukiwarki, dzień nieznany), gazetka (date = koniec ważności), artykul
+#             (cena z półki podana w prasie), dostawa (Wolt/Glovo, w sklepie może być
+#             inna), szacunek (NIE znaleziono ceny – wpisz z paragonu).
+
+cebula:
+  waste_pct: 10
+  offers:
+  - {store: Auchan, name: "Cebula Auchan 1 kg", price: 2.98, grams: 1000, source: sklep, date: "2026-12-15"}
+czosnek:
+  waste_pct: 10
+  offers:
+  - {store: Auchan, name: "Czosnek główka (ok. 50 g)", price: 1.98, grams: 50, source: sklep, date: "2026-12-15"}
+marchew:
+  waste_pct: 15
+  offers:
+  - {store: Auchan, name: "Marchew Auchan 1 kg", price: 2.89, grams: 1000, source: sklep, date: "2026-12-15"}
+papryka_czerwona:
+  waste_pct: 18
+  offers:
+  - {store: Auchan, name: "Papryka czerwona na wagę", price: 19.47, grams: 1000, source: sklep, date: "2026-12-15"}
+pieczarki:
+  waste_pct: 3
+  offers:
+  - {store: Auchan, name: "Pieczarka Siedlecka 500 g", price: 7.58, grams: 500, source: sklep, date: "2026-12-15"}
+  - {store: Auchan, name: "Pieczarki na wagę", price: 13.95, grams: 1000, source: sklep, date: "2026-12-15"}
+cukinia:
+  waste_pct: 5
+  offers:
+  - {store: Auchan, name: "Cukinia na wagę", price: 8.98, grams: 1000, source: sklep, date: "2026-12-15"}
+seler_naciowy:
+  waste_pct: 15
+  offers:
+  - {store: Auchan, name: "Seler naciowy szt. (ok. 400 g)", price: 5.98, grams: 400, source: sklep, date: "2026-12-15"}
+ziemniaki:
+  waste_pct: 20
+  offers:
+  - {store: Auchan, name: "Ziemniaki luz", price: 1.98, grams: 1000, source: sklep, date: "2026-12-15"}
+  - {store: Auchan, name: "Ziemniaki do gotowania 2 kg", price: 8.98, grams: 2000, source: sklep, date: "2026-12-15"}
+batat:
+  waste_pct: 15
+  offers:
+  - {store: Auchan, name: "Bataty na wagę", price: 9.99, grams: 1000, source: sklep, date: "2026-12-15"}
+pomidory_koktajlowe:
+  offers:
+  - {store: Auchan, name: "Pomidory cherry podłużne 250 g", price: 5.79, grams: 250, source: sklep, date: "2026-12-15"}
+  - {store: Auchan, name: "Pomidory truskawkowe cherry 500 g", price: 9.99, grams: 500, source: sklep, date: "2026-12-15"}
+ogorek:
+  waste_pct: 5
+  offers:
+  - {store: Auchan, name: "Ogórek długi szt. (ok. 350 g)", price: 4.99, grams: 350, source: sklep, date: "2026-12-15"}
+natka_pietruszki:
+  waste_pct: 10
+  offers:
+  - {store: Auchan, name: "Natka pęczek (ok. 30 g)", price: 2.49, grams: 30, source: sklep, date: "2026-12-15"}
+szpinak_mrozony:
+  offers:
+  - {store: Auchan, name: "Szpinak rozdrobniony Auchan 450 g", price: 3.44, grams: 450, source: sklep, date: "2026-12-15"}
+brokul_mrozony:
+  offers:
+  - {store: Auchan, name: "Brokuł różyczki Auchan 450 g", price: 4.99, grams: 450, source: sklep, date: "2026-12-15"}
+jagody_mrozone:
+  offers:
+  - {store: Auchan, name: "Borówka amerykańska mrożona Auchan 350 g", price: 12.79, grams: 350, source: sklep, date: "2026-12-15"}
+jablko:
+  waste_pct: 10
+  offers:
+  - {store: Auchan, name: "Jabłka mix 1 kg", price: 3.99, grams: 1000, source: sklep, date: "2026-12-15"}
+banan:
+  waste_pct: 35
+  offers:
+  - {store: Auchan, name: "Banany na wagę", price: 5.98, grams: 1000, source: sklep, date: "2026-12-15"}
+  - {store: Auchan, name: "Banany Premium na wagę", price: 3.99, grams: 1000, source: sklep, date: "2026-12-15"}
+cytryna_sok:
+  waste_pct: 60
+  offers:
+  - {store: Auchan, name: "Cytryny Auchan 500 g", price: 4.99, grams: 500, source: sklep, date: "2026-12-15"}
+burak:
+  waste_pct: 15
+  offers:
+  - {store: Auchan, name: "Buraki 1 kg", price: 2.99, grams: 1000, source: dostawa}
+buraki_gotowane:
+  offers:
+  - {store: Auchan, name: "Buraki gotowane całe Auchan 500 g", price: 4.19, grams: 500, source: indeks}
+  - {store: Auchan, name: "Buraki gotowane całe Auchan 500 g", price: 3.49, grams: 500, source: indeks, promo: true}
+kapusta_biala:
+  waste_pct: 15
+  offers:
+  - {store: Auchan, name: "Kapusta główka na wagę", price: 1.99, grams: 1000, source: dostawa}
+por:
+  waste_pct: 25
+  offers:
+  - {store: Auchan, name: "Por na wagę", price: 7.99, grams: 1000, source: indeks}
+pietruszka_korzen:
+  waste_pct: 20
+  offers:
+  - {store: Auchan, name: "Pietruszka korzeń na wagę", price: 7.29, grams: 1000, source: indeks}
+seler_korzen:
+  waste_pct: 25
+  offers:
+  - {store: Auchan, name: "Seler korzeń na wagę", price: 4.99, grams: 1000, source: dostawa}
+dynia:
+  waste_pct: 25
+  offers:
+  - {store: "-", name: "szacunek, do sprawdzenia", price: 5.99, grams: 1000, source: szacunek}
+szpinak_swiezy:
+  offers:
+  - {store: Auchan, name: "Szpinak Auchan 200 g", price: 5.99, grams: 200, source: sklep, date: "2026-12-15"}
+koperek:
+  waste_pct: 15
+  offers:
+  - {store: "-", name: "szacunek, do sprawdzenia", price: 2.49, grams: 25, source: szacunek}
+kalafior_mrozony:
+  offers:
+  - {store: Auchan, name: "Kalafior mrożony Auchan 450 g", price: 4.74, grams: 450, source: dostawa}
+fasolka_mrozona:
+  offers:
+  - {store: Auchan, name: "Fasolka szparagowa zielona cięta Auchan 450 g", price: 3.98, grams: 450, source: dostawa}
+groszek_mrozony:
+  offers:
+  - {store: Auchan, name: "Groszek zielony Auchan 450 g", price: 5.64, grams: 450, source: dostawa}
+maliny_mrozone:
+  offers:
+  - {store: Auchan, name: "Maliny mrożone Auchan 350 g", price: 15.95, grams: 350, source: dostawa}
+truskawki_mrozone:
+  offers:
+  - {store: Auchan, name: "Truskawki bez szypułek Auchan 450 g", price: 6.85, grams: 450, source: dostawa}
+pomarancza:
+  waste_pct: 27
+  offers:
+  - {store: "-", name: "szacunek, do sprawdzenia", price: 5.99, grams: 1000, source: szacunek}
+kiwi:
+  waste_pct: 15
+  offers:
+  - {store: "-", name: "szacunek, do sprawdzenia", price: 12.99, grams: 1000, source: szacunek}
+gruszka:
+  waste_pct: 10
+  offers:
+  - {store: "-", name: "szacunek, do sprawdzenia", price: 6.99, grams: 1000, source: szacunek}
+piers_kurczaka:
+  offers:
+  - {store: Auchan, name: "Filet z piersi kurczaka luz", price: 24.80, grams: 1000, source: sklep, date: "2026-12-15"}
+  - {store: Auchan, name: "Filet z piersi kurczaka MAP", price: 27.98, grams: 1000, source: sklep, date: "2026-12-15"}
+indyk_mielony:
+  offers:
+  - {store: Auchan, name: "Mięso mielone z fileta piersi indyka Auchan 400 g", price: 17.39, grams: 400, source: sklep, date: "2026-12-15"}
+jogurt_naturalny:
+  offers:
+  - {store: Auchan, name: "Jogurt naturalny Auchan 400 g", price: 2.49, grams: 400, source: sklep, date: "2026-12-15"}
+  - {store: Auchan, name: "Jogurt naturalny 2% Auchan 1 kg", price: 6.99, grams: 1000, source: sklep, date: "2026-12-15"}
+mleko:
+  offers:
+  - {store: Auchan, name: "Mleko świeże 2% Auchan 1 l", price: 2.98, grams: 1000, source: sklep, date: "2026-12-15"}
+  - {store: Auchan, name: "Wypasione mleko UHT 2% Mlekovita 1 l", price: 1.95, grams: 1000, source: sklep, date: "2026-12-15"}
+twarog_poltlusty:
+  offers:
+  - {store: Auchan, name: "Twaróg półtłusty Auchan 250 g", price: 3.65, grams: 250, source: sklep, date: "2026-12-15"}
+kefir:
+  offers:
+  - {store: Auchan, name: "Kefir Krasnystaw 420 g", price: 2.55, grams: 420, source: sklep, date: "2026-12-15"}
+  - {store: Auchan, name: "Kefir Auchan 1 kg", price: 3.54, grams: 1000, source: sklep, date: "2026-12-15"}
+  - {store: Lidl, name: "Pilos Kefir naturalny 400 g", price: 2.28, grams: 400, source: gazetka, date: "2026-07-22"}
+  - {store: Biedronka, name: "Kefir Krasnystaw 420 g (cena regularna)", price: 2.89, grams: 420, source: gazetka, date: "2026-08-31"}
+twarog_chudy:
+  offers:
+  - {store: Biedronka, name: "Delikate Twaróg chudy 250 g", price: 3.59, grams: 250, source: artykul, date: "2026-10-22"}
+  - {store: Lidl, name: "Pilos Twaróg chudy 250 g", price: 3.59, grams: 250, source: artykul, date: "2026-10-22"}
+skyr_naturalny:
+  offers:
+  - {store: Lidl, name: "Pilos Skyr naturalny 400 g", price: 5.69, grams: 400, source: gazetka, date: "2026-10-03"}
+  - {store: Lidl, name: "Pilos Skyr naturalny 400 g", price: 4.79, grams: 400, source: gazetka, date: "2026-12-09", promo: true}
+  - {store: Biedronka, name: "Fruvita Skyr naturalny (15,93 zł/kg)", price: 15.93, grams: 1000, source: artykul, date: "2026-10-22"}
+  - {store: Auchan, name: "Skyr wysokobiałkowy Mlekovita 1 kg", price: 16.39, grams: 1000, source: sklep, date: "2026-12-15"}
+kefir_wysokobialkowy:
+  offers:
+  - {store: Lidl, name: "Pilos Kefir wysokobiałkowy 350 g", price: 3.99, grams: 350, source: gazetka, date: "2026-08-14"}
+  - {store: Biedronka, name: "Go Active Kefir proteinowy 420 g (przy 2 szt.)", price: 3.69, grams: 420, source: gazetka, date: "2026-12-02", promo: true}
+maslanka:
+  offers:
+  - {store: "-", name: "szacunek, do sprawdzenia", price: 3.49, grams: 1000, source: szacunek}
+serek_wiejski_lekki:
+  offers:
+  - {store: Auchan, name: "Serek wiejski lekki Auchan 200 g", price: 2.29, grams: 200, source: indeks}
+mozzarella_light:
+  offers:
+  - {store: Auchan, name: "Mozzarella light Auchan 125 g", price: 3.45, grams: 125, source: indeks}
+mleko_bez_laktozy:
+  offers:
+  - {store: "-", name: "szacunek, do sprawdzenia", price: 3.99, grams: 1000, source: szacunek}
+jaja:
+  offers:
+  - {store: Auchan, name: "Jaja wolny wybieg M Auchan 10 szt.", price: 11.48, grams: 520, source: indeks}
+  - {store: Biedronka, name: "Jaja najtańsze 10 szt.", price: 9.99, grams: 520, source: artykul, date: "2026-11-06"}
+  - {store: Lidl, name: "Jaja najtańsze 10 szt.", price: 9.99, grams: 520, source: artykul, date: "2026-11-06"}
+tofu_naturalne:
+  offers:
+  - {store: Auchan, name: "Tofu naturalne Auchan 180 g", price: 5.49, grams: 180, source: indeks}
+filet_z_indyka:
+  offers:
+  - {store: Auchan, name: "Filet z indyka luz", price: 34.90, grams: 1000, source: indeks}
+schab:
+  offers:
+  - {store: Auchan, name: "Schab bez kości ok. 800 g", price: 24.99, grams: 1000, source: indeks}
+  - {store: Auchan, name: "Schab bez kości ok. 1 kg", price: 15.94, grams: 1000, source: indeks}
+wolowina_gulasz:
+  offers:
+  - {store: Auchan, name: "Gulasz wołowy extra Auchan 400 g (przed obniżką)", price: 26.99, grams: 400, source: indeks}
+  - {store: Auchan, name: "Gulasz wołowy extra Auchan 400 g", price: 19.99, grams: 400, source: indeks, promo: true}
+losos:
+  waste_pct: 5
+  offers:
+  - {store: Auchan, name: "Filet z łososia na wagę", price: 99.90, grams: 1000, source: indeks}
+  - {store: Auchan, name: "Filet z łososia na wagę", price: 54.90, grams: 1000, source: indeks, promo: true}
+mintaj_mrozony:
+  offers:
+  - {store: Auchan, name: "Mintaj filet bez skóry Auchan 450 g", price: 18.99, grams: 450, source: indeks}
+platki_owsiane:
+  offers:
+  - {store: Auchan, name: "Płatki owsiane górskie Auchan 500 g", price: 2.89, grams: 500, source: sklep, date: "2026-12-15"}
+kasza_jaglana:
+  offers:
+  - {store: Auchan, name: "Kasza jaglana Sante 350 g", price: 4.49, grams: 350, source: sklep, date: "2026-12-15"}
+kasza_gryczana:
+  offers:
+  - {store: Auchan, name: "Kasza gryczana prażona Auchan 400 g", price: 4.49, grams: 400, source: sklep, date: "2026-12-15"}
+kasza_bulgur:
+  offers:
+  - {store: Auchan, name: "Kasza bulgur Auchan 400 g", price: 3.19, grams: 400, source: sklep, date: "2026-12-15"}
+kasza_peczak:
+  offers:
+  - {store: Auchan, name: "Pęczak Auchan 500 g", price: 2.35, grams: 500, source: indeks}
+komosa_ryzowa:
+  offers:
+  - {store: Auchan, name: "Komosa ryżowa Intenson 250 g", price: 7.19, grams: 250, source: dostawa}
+  - {store: Auchan, name: "Komosa ryżowa Makar 1 kg", price: 24.60, grams: 1000, source: dostawa}
+otreby_owsiane:
+  offers:
+  - {store: Auchan, name: "Otręby owsiane Sante 200 g", price: 4.38, grams: 200, source: dostawa}
+ryz_brazowy:
+  offers:
+  - {store: Auchan, name: "Ryż brązowy Auchan 4 × 100 g", price: 3.29, grams: 400, source: sklep, date: "2026-12-15"}
+makaron_pelnoziarnisty:
+  offers:
+  - {store: Auchan, name: "Świderki pełnoziarniste Auchan 400 g", price: 1.99, grams: 400, source: sklep, date: "2026-12-15"}
+soczewica_czerwona:
+  offers:
+  - {store: Auchan, name: "Soczewica czerwona Auchan 400 g", price: 4.49, grams: 400, source: sklep, date: "2026-12-15"}
+soczewica_zielona:
+  offers:
+  - {store: Auchan, name: "Soczewica zielona Auchan 400 g", price: 4.49, grams: 400, source: indeks}
+fasola_jas_sucha:
+  offers:
+  - {store: "-", name: "szacunek, do sprawdzenia", price: 8.99, grams: 500, source: szacunek}
+ciecierzyca_sucha:
+  offers:
+  - {store: Auchan, name: "Ciecierzyca Auchan 400 g", price: 4.95, grams: 400, source: indeks}
+groch_luskany:
+  offers:
+  - {store: Auchan, name: "Groch łuskany połówki Cenos 500 g", price: 3.48, grams: 500, source: indeks}
+fasola_czerwona_puszka:
+  offers:
+  - {store: Auchan, name: "Fasola czerwona Auchan 400 g (240 g po odsączeniu)", price: 2.85, grams: 240, source: sklep, date: "2026-12-15"}
+fasola_biala_puszka:
+  offers:
+  - {store: Auchan, name: "Fasola biała Auchan 400 g (240 g po odsączeniu)", price: 2.99, grams: 240, source: sklep, date: "2026-12-15"}
+ciecierzyca_puszka:
+  offers:
+  - {store: Auchan, name: "Ciecierzyca Auchan 400 g (240 g po odsączeniu)", price: 2.99, grams: 240, source: indeks}
+tunczyk_puszka:
+  offers:
+  - {store: Auchan, name: "Tuńczyk kawałki w sosie własnym Auchan 170 g (120 g po odsączeniu)", price: 6.19, grams: 120, source: indeks}
+  - {store: Auchan, name: "Tuńczyk rozdrobniony Auchan 170 g (120 g po odsączeniu)", price: 4.88, grams: 120, source: indeks}
+pomidory_krojone:
+  offers:
+  - {store: Auchan, name: "Pulpa pomidorowa Auchan 400 g (100% pomidorów)", price: 3.29, grams: 400, source: indeks}
+koncentrat_pomidorowy:
+  offers:
+  - {store: Auchan, name: "Koncentrat 30% Auchan 190 g", price: 2.75, grams: 190, source: dostawa}
+mleko_kokosowe:
+  offers:
+  - {store: Auchan, name: "Mleczko kokosowe Auchan 400 ml", price: 4.99, grams: 400, source: indeks}
+kakao:
+  offers:
+  - {store: Auchan, name: "Kakao Wawel 150 g", price: 13.39, grams: 150, source: indeks}
+siemie_lniane:
+  offers:
+  - {store: Auchan, name: "Siemię lniane Auchan 400 g", price: 4.79, grams: 400, source: indeks}
+nasiona_chia:
+  offers:
+  - {store: Auchan, name: "Chia Taheebo 200 g", price: 14.39, grams: 200, source: dostawa}
+orzechy_wloskie:
+  offers:
+  - {store: Auchan, name: "Orzechy włoskie Auchan 100 g", price: 5.99, grams: 100, source: indeks}
+  - {store: Auchan, name: "Orzechy włoskie Auchan 500 g", price: 24.98, grams: 500, source: indeks}
+migdaly:
+  offers:
+  - {store: Auchan, name: "Migdały łuskane Auchan 100 g", price: 6.49, grams: 100, source: indeks}
+pestki_dyni:
+  offers:
+  - {store: Auchan, name: "Pestki dyni bez łupiny Auchan 100 g", price: 4.59, grams: 100, source: dostawa}
+  - {store: Auchan, name: "Pestki dyni Makar 1 kg", price: 32.90, grams: 1000, source: dostawa}
+slonecznik:
+  offers:
+  - {store: Auchan, name: "Słonecznik łuskany Auchan 500 g", price: 6.99, grams: 500, source: dostawa}
+morele_suszone:
+  offers:
+  - {store: Auchan, name: "Morele suszone Auchan 200 g", price: 10.99, grams: 200, source: indeks}
+maslo_orzechowe:
+  offers:
+  - {store: Auchan, name: "Masło orzechowe 100% Go On 470 g", price: 13.98, grams: 470, source: indeks}
+miod:
+  offers:
+  - {store: Auchan, name: "Miód wielokwiatowy Auchan 250 g", price: 5.99, grams: 250, source: indeks, promo: true}
+oliwa:
+  offers:
+  - {store: Auchan, name: "Oliwa Auchan 500 ml", price: 28.99, grams: 458, source: indeks}
+  - {store: Auchan, name: "Oliwa Extra Virgin Auchan 1 l", price: 36.99, grams: 916, source: indeks}
+olej_rzepakowy:
+  offers:
+  - {store: Auchan, name: "Olej rzepakowy Auchan 1 l", price: 5.99, grams: 915, source: indeks}
+sol:
+  offers:
+  - {store: "-", name: "szacunek, do sprawdzenia", price: 1.99, grams: 1000, source: szacunek}
+papryka_slodka:
+  offers:
+  - {store: Auchan, name: "Papryka słodka Auchan 110 g", price: 3.99, grams: 110, source: sklep, date: "2026-12-15"}
+papryka_wedzona:
+  offers:
+  - {store: Auchan, name: "Papryka wędzona słodka Prymat 20 g", price: 1.68, grams: 20, source: sklep, date: "2026-12-15"}
+kmin_rzymski:
+  offers:
+  - {store: "-", name: "szacunek, do sprawdzenia", price: 1.99, grams: 20, source: szacunek}
+curry:
+  offers:
+  - {store: "-", name: "szacunek, do sprawdzenia", price: 1.99, grams: 20, source: szacunek}
+cynamon:
+  offers:
+  - {store: "-", name: "szacunek, do sprawdzenia", price: 1.99, grams: 20, source: szacunek}
+pieprz:
+  offers:
+  - {store: "-", name: "szacunek, do sprawdzenia", price: 1.99, grams: 20, source: szacunek}
+kurkuma:
+  offers:
+  - {store: "-", name: "szacunek, do sprawdzenia", price: 1.99, grams: 20, source: szacunek}
+imbir_mielony:
+  offers:
+  - {store: "-", name: "szacunek, do sprawdzenia", price: 1.99, grams: 20, source: szacunek}
+oregano:
+  offers:
+  - {store: "-", name: "szacunek, do sprawdzenia", price: 1.69, grams: 10, source: szacunek}
+majeranek:
+  offers:
+  - {store: "-", name: "szacunek, do sprawdzenia", price: 1.69, grams: 10, source: szacunek}
+tymianek:
+  offers:
+  - {store: "-", name: "szacunek, do sprawdzenia", price: 1.69, grams: 10, source: szacunek}
+bazylia:
+  offers:
+  - {store: "-", name: "szacunek, do sprawdzenia", price: 1.69, grams: 10, source: szacunek}
+ocet_jablkowy:
+  offers:
+  - {store: "-", name: "szacunek, do sprawdzenia", price: 3.99, grams: 500, source: szacunek}

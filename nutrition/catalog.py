@@ -11,7 +11,7 @@ import yaml
 
 import store
 
-from .schema import Config, Food, Recipe
+from .schema import Config, Food, Price, Recipe
 
 ROOT = Path(__file__).parent
 NUTRIENTS = ("kcal", "protein", "fat", "carbs", "sodium_mg", "potassium_mg")
@@ -30,6 +30,12 @@ def config() -> Config:
 @lru_cache
 def foods() -> dict[str, Food]:
     return {k: Food.model_validate(v) for k, v in _yaml(ROOT / "foods.yaml").items()}
+
+
+@lru_cache
+def prices() -> dict[str, Price]:
+    """Ceny z prices.yaml (id jak w foods.yaml)."""
+    return {k: Price.model_validate(v) for k, v in _yaml(ROOT / "prices.yaml").items()}
 
 
 @lru_cache
@@ -91,3 +97,17 @@ def nutrition(ingredients: dict[str, float], food_db: dict[str, Food] | None = N
         f = db[fid]
         total = total + Nutrition(*(getattr(f, n) * grams / 100 for n in NUTRIENTS))
     return total
+
+
+def cost(ingredients: dict[str, float]) -> float:
+    """Koszt zużytych składników {id produktu: gramy jadalne} w zł, wg cen odniesienia.
+
+    Liczy zużytą część opakowania, nie cały paragon."""
+    db = prices()
+    return sum(db[fid].per_100g * grams / 100 for fid, grams in ingredients.items())
+
+
+def estimated_prices(ids) -> list[str]:
+    """Nazwy produktów (z podanych id), których cena odniesienia to tylko szacunek."""
+    db, fs = prices(), foods()
+    return sorted({fs[f].name for f in ids if db[f].offers[0].source == "szacunek"})

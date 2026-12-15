@@ -1,0 +1,27 @@
+name: Lekka grochówka bez wędzonki
+meal: dinner
+fridge_days: 4
+freezable: true
+freezer_tip: Zamrażaj w pudełku od razu po wystudzeniu, do 3 miesięcy. Rozmrażaj w lodówce przez noc.
+microwave_tip: Podgrzewaj w misce pod przykryciem 3 min na 800 W, przemieszaj. Zgęstnieje – dolej trochę wody.
+ingredients:   # gramy na ok. 1000 kcal (produkty suche przed gotowaniem)
+  groch_luskany: 145
+  ziemniaki: 250
+  marchew: 115
+  pietruszka_korzen: 70
+  seler_korzen: 70
+  cebula: 100
+  czosnek: 9
+  olej_rzepakowy: 13
+  majeranek: 3
+  papryka_wedzona: 4
+  pieprz: 1
+  sol: 1
+substitutes:
+  seler_korzen: seler_naciowy
+  pietruszka_korzen: marchew
+steps:
+- Groch przepłucz i gotuj w 1,3 l wody 40 min, zbierając pianę.
+- Na oleju zeszklij cebulę z czosnkiem, dodaj paprykę wędzoną i smaż pół minuty – daje smak wędzonki bez soli.
+- Do grochu dodaj warzywa w kostce i zawartość patelni; gotuj 25 min.
+- Dopraw majerankiem, pieprzem i solą, połowę zmiksuj i rozłóż do pudełek.

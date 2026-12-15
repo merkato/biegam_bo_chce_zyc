@@ -54,10 +54,20 @@ def _fits(c: Choice, days: int) -> bool:
 
 
 def pick_breakfasts(choices: list[Choice], days: int, last_used: dict[str, str]) -> list[Choice]:
-    """Dwa śniadania na zmianę (najdawniej jedzone); jedno, jeśli tylko jedno jest dostępne."""
+    """Dwa śniadania na zmianę (najdawniej jedzone); jedno, jeśli tylko jedno jest dostępne.
+    Co najmniej jedno musi wytrzymać do ostatniego dnia planu."""
     ok = [c for c in choices if c.available and c.recipe.meal == "breakfast"]
     ok.sort(key=lambda c: (last_used.get(c.id, ""), c.id))
-    return ok[:2]
+    return ensure_lasting_breakfast(ok[:2], 0, ok, days)
+
+
+def ensure_lasting_breakfast(bf: list[Choice], keep: int, ordered: list[Choice], days: int) -> list[Choice]:
+    """Jeśli żadne z bf nie wytrzyma `days` dni, podmienia ostatnie (poza pierwszymi `keep`,
+    wybranymi ręcznie) na pierwsze pasujące z `ordered`. Bez pasującego zwraca bf bez zmian."""
+    if not bf or any(_fits(c, days) for c in bf) or len(bf) <= keep:
+        return bf
+    alt = [c for c in ordered if _fits(c, days) and c.id not in {x.id for x in bf[:-1]}][:1]
+    return bf[:-1] + alt if alt else bf
 
 
 def pick_mains(choices: list[Choice], k: int, days: int, last_used: dict[str, str],
@@ -215,6 +225,35 @@ def _buy(g: float, food) -> tuple[str, int]:
     return f"{_round_g(g, 10)} g", 0
 
 
+def _est(ingredients) -> list[str]:
+    """Produkty z ceną szacunkową, bez przypraw i tłuszczów z szafki (w koszcie znaczą grosze)."""
+    fs = catalog.foods()
+    return catalog.estimated_prices(f for f in ingredients if fs[f].category not in PANTRY)
+
+
+def _loose(name: str) -> bool:
+    n = name.lower()
+    return "na wagę" in n or " luz" in n
+
+
+def receipt_line(fid: str, edible_g: float) -> dict:
+    """Szacunek paragonu dla jednej pozycji listy zakupów wg ceny odniesienia.
+
+    Kupujesz więcej niż część jadalna (waste_pct). Na wagę płacisz za masę, a pakowane
+    – za całe opakowania (5% luzu jak na liście zakupów). Cena szacunkowa to cena za
+    podaną masę, a nie konkretne opakowanie, więc też liczymy ją za masę."""
+    p = catalog.prices()[fid]
+    o = p.offers[0]
+    buy_g = edible_g / (1 - p.waste_pct / 100)
+    if _loose(o.name) or o.source == "szacunek":
+        n, price = None, o.price * buy_g / o.grams
+    else:
+        n = max(1, math.ceil(buy_g / o.grams - 0.05))
+        price = n * o.price
+    return {"id": fid, "store": o.store, "offer": o.name, "packages": n, "price": round(price, 2),
+            "estimated": o.source == "szacunek", "promo": o.promo}
+
+
 def _plural(unit: str, n: int) -> str:
     forms = {"puszka": ("puszka", "puszki", "puszek"), "pęczek": ("pęczek", "pęczki", "pęczków"),
              "ząbek": ("ząbek", "ząbki", "ząbków"), "łodyga": ("łodyga", "łodygi", "łodyg"),
@@ -292,6 +331,8 @@ def build_plan(start: date, day_types: list[str], targets: dict[str, int], break
                 for k, c in pots.items()}
     for k, x in frz.items():
         per_kcal[k] = catalog.Nutrition(**x["per_kcal"])
+    cost_per_kcal = {k: catalog.cost(c.ingredients) / catalog.nutrition(c.ingredients).kcal for k, c in pots.items()}
+    pot_est = {k: _est(c.ingredients) for k, c in pots.items()}
 
     # --- dni: porcje z zamrażarki mają stałe kcal, świeże pudełka domykają cel dnia
     days, pot_boxes = [], {k: [] for k in pots}
@@ -301,21 +342,27 @@ def build_plan(start: date, day_types: list[str], targets: dict[str, int], break
         fresh = [m for m, k in plan_slots[i].items() if k in pots]
         w = sum(cfg.meals[m] for m in fresh)
         rest = max(kcal - frozen_kcal, 0.5 * kcal * w)
-        boxes, total = {}, catalog.ZERO
+        boxes, total, day_cost, no_cost = {}, catalog.ZERO, 0.0, 0
         for m in SLOT_ORDER:
             key = plan_slots[i][m]
             if key in frz:
                 x = frz[key]
                 k = x["kcal"]
                 boxes[m] = {"kcal": round(k), "source": "freezer", "freezer_id": x["id"], "recipe_id": x["recipe_id"],
-                            "name": x["name"], "frozen_on": x.get("frozen_on")}
+                            "name": x["name"], "frozen_on": x.get("frozen_on"), "cost": x.get("cost"),
+                            "cost_est": x.get("cost_est", [])}
             else:
                 c = pots[key]
                 k = rest * cfg.meals[m] / w
                 pot_boxes[key].append(k)
                 boxes[m] = {"kcal": round(k), "source": "pot", "pot": key, "recipe_id": c.id, "name": c.recipe.name,
-                            "frozen": i > c.recipe.fridge_days - 1}
+                            "frozen": i > c.recipe.fridge_days - 1, "cost": round(cost_per_kcal[key] * k, 2),
+                            "cost_est": pot_est[key]}
             total = total + per_kcal[key].scaled(k)
+            if boxes[m]["cost"] is None:
+                no_cost += 1                          # porcja zamrożona przed wprowadzeniem cen
+            else:
+                day_cost += boxes[m]["cost"]
         day_warn = []
         if total.sodium_mg > cfg.limits.sodium_max_mg:
             day_warn.append(f"Sód {total.sodium_mg:.0f} mg > {cfg.limits.sodium_max_mg:.0f} mg – nie dosalaj.")
@@ -327,7 +374,8 @@ def build_plan(start: date, day_types: list[str], targets: dict[str, int], break
             if total.protein < 0.9 * need:
                 day_warn.append(f"Białko {total.protein:.0f} g < {need:.0f} g – dorzuć {_hint('protein', need - total.protein)}.")
         days.append({"date": (start + timedelta(days=i)).isoformat(), "type": t, "kcal": round(kcal),
-                     "adjust": adjust[i], "boxes": boxes, "totals": _nutr_dict(total), "warnings": day_warn})
+                     "adjust": adjust[i], "boxes": boxes, "totals": _nutr_dict(total), "warnings": day_warn,
+                     "cost": round(day_cost, 2), "cost_missing": no_cost})
 
     # --- garnki: świeże pudełka + porcje do zamrażarki (standardowa porcja dnia bazowego)
     out_pots, shopping_g, to_freeze = [], {}, []
@@ -344,9 +392,10 @@ def build_plan(start: date, day_types: list[str], targets: dict[str, int], break
         portion = round(targets["base"] * cfg.meals[r.meal])
         pot_kcal = sum(boxes) + n_freeze * portion
         k = pot_kcal / catalog.nutrition(c.ingredients).kcal
-        ingredients = []
+        ingredients, used = [], {}
         for fid, g in c.ingredients.items():
             grams = _round_g(g * k, cfg.plan.round_g)
+            used[fid] = grams
             shopping_g[fid] = shopping_g.get(fid, 0) + grams
             f = foods[fid]
             ingredients.append({"id": fid, "name": f.name, "g": grams, "pieces": _pieces(grams, f.piece_g, f.piece_name),
@@ -356,9 +405,12 @@ def build_plan(start: date, day_types: list[str], targets: dict[str, int], break
                 if b.get("pot") == key:
                     b["share"] = round(100 * b["kcal"] / pot_kcal, 1)
         pk = per_kcal[key]
+        pot_cost = catalog.cost(used)
+        est = _est(used)
         for _ in range(n_freeze):
             to_freeze.append({"recipe_id": c.id, "name": r.name, "meal": r.meal, "kcal": portion,
-                              "per_kcal": {f: getattr(pk, f) for f in catalog.NUTRIENTS}, "eat_by": eat_by})
+                              "per_kcal": {f: getattr(pk, f) for f in catalog.NUTRIENTS}, "eat_by": eat_by,
+                              "cost": round(pot_cost * portion / pot_kcal, 2), "cost_est": est})
         out_pots.append({
             "key": key, "id": c.id, "name": r.name, "kind": "breakfast" if key.startswith("b") else "main",
             "meal_label": MEAL_LABELS[r.meal], "swaps": [[foods[a].name, foods[b].name] for a, b in c.swaps],
@@ -366,7 +418,7 @@ def build_plan(start: date, day_types: list[str], targets: dict[str, int], break
             "freezer_tip": r.freezer_tip, "fridge_days": r.fridge_days, "freezable": r.freezable,
             "pot_kcal": round(pot_kcal), "boxes": len(boxes), "freeze_n": n_freeze, "freeze_kcal": portion if n_freeze else None,
             "freeze_share": round(100 * portion / pot_kcal, 1) if n_freeze else None, "eat_by": eat_by if n_freeze else None,
-            "per_1000": _nutr_dict(pk.scaled(1000)),
+            "per_1000": _nutr_dict(pk.scaled(1000)), "cost": round(pot_cost, 2), "cost_est": est,
         })
 
     # --- lista zakupów wg działów sklepu
@@ -377,12 +429,17 @@ def build_plan(start: date, day_types: list[str], targets: dict[str, int], break
         txt, left = _buy(g, f)
         shop[f.category].append({"id": fid, "name": f.name, "g": g, "buy": txt,
                                  "leftover_g": left if f.package_g and left >= 0.15 * f.package_g else 0,
-                                 "note": f.note})
+                                 "note": f.note, "receipt": None if f.category in PANTRY else receipt_line(fid, g)})
     for items_ in shop.values():
         items_.sort(key=lambda x: x["name"])
 
+    lines = [it["receipt"] for its in shop.values() for it in its if it["receipt"]]
+    cost = {"cooked": round(sum(p["cost"] for p in out_pots), 2),
+            "receipt": round(sum(x["price"] for x in lines), 2),
+            "estimated": catalog.estimated_prices(shopping_g),
+            "receipt_estimated": sorted({foods[x["id"]].name for x in lines if x["estimated"]})}
     return {
-        "v": PLAN_VERSION, "start": start.isoformat(), "days": days, "pots": out_pots,
+        "v": PLAN_VERSION, "start": start.isoformat(), "days": days, "pots": out_pots, "cost": cost,
         "freezer_used": [x["id"] for x in freezer], "to_freeze": to_freeze,
         "shopping": [{"category": c, "items": shop[c]} for c in order if shop[c]],
         "warnings": warnings, "weight_kg": weight_kg,

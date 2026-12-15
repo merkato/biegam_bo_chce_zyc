@@ -78,6 +78,22 @@ function nutritionMixin() {
         },
         nFoodName(id) { const f = this.nState.foods.find(f => f.id === id); return f ? f.name : id; },
         nBoxG(key, share) { return Math.round((this.potW[key] || 0) * share / 100 / 5) * 5; },
+        nZl(v) {
+            return v.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' zł';
+        },
+        nCostMark(est) {                     // * = w koszcie jest cena szacunkowa (do sprawdzenia z paragonu)
+            return est && est.length ? '*' : '';
+        },
+        nEstNote(c) {                        // produkty z listy zakupów z nazwy, przyprawy z szafki zbiorczo
+            if (!c || !c.estimated.length) return '';
+            const pantry = c.estimated.length > c.receipt_estimated.length;
+            const names = c.receipt_estimated.join(', ') + (pantry ? (c.receipt_estimated.length ? ' oraz ' : '') + 'część przypraw z szafki' : '');
+            return '* cena szacunkowa (do poprawienia z paragonu w prices.yaml): ' + names;
+        },
+        nDayCost(d) {
+            if (d.cost === undefined) return '';
+            return this.nZl(d.cost) + (d.cost_missing ? ` + ${d.cost_missing} bez ceny` : '');
+        },
         nBoxNote(b) {
             if (b.source === 'freezer') return '🧊 z zamrażarki';
             return b.share + '% garnka' + (b.frozen ? ', ❄ zamroź od razu' : '');
@@ -233,11 +249,14 @@ function nutritionMixin() {
                 const cats = p.shopping.map(c => `<div class="n-p-cat"><h2>${nEsc(c.category)}</h2><ul>` + c.items.map(i =>
                     `<li><span class="n-box"></span><b>${nEsc(i.name)}</b> – ${nEsc(i.buy)}` +
                     (i.buy.startsWith('sprawdź') ? '' : ` <small>(${i.g} g${i.leftover_g ? `, zostanie ${i.leftover_g} g` : ''})</small>`) +
+                    (i.receipt ? ` <small>≈ ${this.nZl(i.receipt.price)}${i.receipt.estimated ? '*' : ''}</small>` : '') +
                     (i.note ? `<br><small>${nEsc(i.note)}</small>` : '') + `</li>`).join('') + `</ul></div>`).join('');
                 const menu = p.pots.map(r => `<b>${nEsc(r.name)}</b>`).join(' · ');
-                html = `<section class="r-page">${head('Lista zakupów')}<p>Gotujesz: ${menu}</p><div class="n-p-shop">${cats}</div>${foot}</section>`;
+                const cost = p.cost ? `<p>Szacunek paragonu: <b>${this.nZl(p.cost.receipt)}</b> (całe opakowania, bez szafki) · gotowanie: ${this.nZl(p.cost.cooked)}` +
+                    (p.cost.receipt_estimated.length ? `<br><small>* cena szacunkowa: ${nEsc(p.cost.receipt_estimated.join(', '))}</small>` : '') + `</p>` : '';
+                html = `<section class="r-page">${head('Lista zakupów')}<p>Gotujesz: ${menu}</p>${cost}<div class="n-p-shop">${cats}</div>${foot}</section>`;
             } else {
-                const menuRows = p.days.map(d => `<tr><td>${this.fmtDay(d.date)}${d.type === 'training' ? ' 🏃' : ''}</td>` +
+                const menuRows = p.days.map(d => `<tr><td>${this.fmtDay(d.date)}${d.type === 'training' ? ' 🏃' : ''}${d.cost !== undefined ? `<br><small>${this.nDayCost(d)}</small>` : ''}</td>` +
                     N_MEALS.map(m => { const b = d.boxes[m]; return `<td>${nEsc(b.name)}<br><small>${b.kcal} kcal${b.source === 'freezer' ? ' · 🧊 z zamrażarki' : (b.frozen ? ' · ❄ zamroź od razu' : '')}</small></td>`; }).join('') + `</tr>`).join('');
                 const pages = [`<section class="r-page">${head('Plan dni')}<table class="r-kpis n-p-boxes"><tr><th>Dzień</th>${N_MEALS.map(m => `<th>${L[m]}</th>`).join('')}</tr>${menuRows}</table>
                     <p>🧊 Porcję z zamrażarki przełóż do lodówki wieczór wcześniej.</p>${foot}</section>`];

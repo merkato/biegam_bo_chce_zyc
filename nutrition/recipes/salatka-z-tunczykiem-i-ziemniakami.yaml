@@ -1,0 +1,25 @@
+name: Sałatka z tuńczykiem, fasolką i ziemniakami
+meal: dinner
+fridge_days: 3
+freezable: false
+ingredients:   # gramy na ok. 1000 kcal (produkty suche przed gotowaniem)
+  tunczyk_puszka: 120
+  jaja: 104
+  ziemniaki: 505
+  fasolka_mrozona: 250
+  pomidory_koktajlowe: 200
+  fasola_biala_puszka: 100
+  oliwa: 14
+  ocet_jablkowy: 10
+  natka_pietruszki: 10
+  czosnek: 4
+  pieprz: 1
+substitutes:
+  tunczyk_puszka: ciecierzyca_puszka
+  fasolka_mrozona: brokul_mrozony
+steps:
+- Ziemniaki ugotuj w mundurkach bez soli, wystudź i pokrój. Jaja ugotuj na twardo.
+- Fasolkę gotuj 6 min i zahartuj zimną wodą.
+- Tuńczyka i fasolę odsącz, przepłucz wodą (schodzi część soli).
+- 'Sos: oliwa, ocet, przeciśnięty czosnek, natka, pieprz.'
+- Wymieszaj wszystko, jajka ułóż na wierzchu. Nie dosalaj. Jedz na zimno.

@@ -96,6 +96,51 @@ def test_non_freezable_main_is_not_doubled_and_waits_no_longer_than_fridge():
     assert max(recipe_days(p)["salatka-z-bulgurem-i-kurczakiem"]) <= 2
 
 
+def test_costs_of_boxes_days_and_pots_add_up():
+    p = plan()
+    for pot in p["pots"]:
+        boxes = [b["cost"] for d in p["days"] for b in d["boxes"].values() if b.get("pot") == pot["key"]]
+        frozen = [x["cost"] for x in p["to_freeze"] if x["recipe_id"] == pot["id"]]
+        assert len(frozen) == pot["freeze_n"]
+        assert sum(boxes) + sum(frozen) == pytest.approx(pot["cost"], rel=0.03)   # gramy garnka są zaokrąglone
+    for d in p["days"]:
+        assert d["cost"] == pytest.approx(sum(b["cost"] for b in d["boxes"].values()), abs=0.02)
+        assert d["cost_missing"] == 0 and 5 < d["cost"] < 100
+    assert p["cost"]["cooked"] == pytest.approx(sum(x["cost"] for x in p["pots"]), abs=0.02)
+    # paragon: całe opakowania, bez szafki; zwykle więcej niż koszt zużytych składników
+    lines = [it for s in p["shopping"] for it in s["items"]]
+    assert all((it["receipt"] is None) == (it["id"] in {"sol", "olej_rzepakowy", "oliwa", "curry", "kmin_rzymski",
+               "oregano", "cynamon", "papryka_wedzona", "papryka_slodka", "pieprz", "kurkuma", "imbir_mielony",
+               "majeranek", "tymianek", "bazylia", "ocet_jablkowy"}) for it in lines)
+    assert p["cost"]["receipt"] == pytest.approx(sum(it["receipt"]["price"] for it in lines if it["receipt"]), abs=0.02)
+    assert "Kmin rzymski" in p["cost"]["estimated"]                 # cena szacunkowa jest oznaczona
+
+
+def test_receipt_line_packages_loose_and_waste():
+    pr = catalog.prices()
+    o = pr["indyk_mielony"].offers[0]                               # pakowany: całe opakowania
+    r = planner.receipt_line("indyk_mielony", o.grams * 1.5)
+    assert r["packages"] == 2 and r["price"] == pytest.approx(2 * o.price)
+    assert planner.receipt_line("indyk_mielony", o.grams * 1.03)["packages"] == 1      # 5% luzu
+    b = pr["banan"]                                                  # na wagę: za masę, z obierkami
+    r = planner.receipt_line("banan", 100)
+    assert r["packages"] is None
+    assert r["price"] == pytest.approx(b.offers[0].price * 100 / (1 - b.waste_pct / 100) / b.offers[0].grams, abs=0.01)
+    r = planner.receipt_line("gruszka", 135)                        # szacunek za kg – też za masę
+    assert r["estimated"] and r["packages"] is None and r["price"] < pr["gruszka"].offers[0].price / 2
+
+
+def test_old_freezer_portion_without_cost():
+    old = frozen_portion(1, "chili-z-indykiem")                      # zamrożona przed wprowadzeniem cen
+    new = {**frozen_portion(2, "minestrone-z-fasola"), "cost": 7.5}
+    p = plan(freezer=[old, new], day_types=["base"] * 3)
+    boxes = [b for d in p["days"] for b in d["boxes"].values() if b["source"] == "freezer"]
+    assert sorted(b["cost"] is None for b in boxes) == [False, True]
+    assert sum(d["cost_missing"] for d in p["days"]) == 1
+    day = next(d for d in p["days"] if any(b.get("freezer_id") == 2 for b in d["boxes"].values()))
+    assert day["cost"] == pytest.approx(sum(b["cost"] for b in day["boxes"].values() if b["cost"] is not None), abs=0.02)
+
+
 def test_pick_mains_rotates_and_mixes_kinds():
     ch = list(CHOICES.values())
     two = planner.pick_mains(ch, 2, 3, {"chili-z-indykiem": "2026-11-30"})
@@ -219,12 +264,15 @@ def test_freezer_flow(client, session):
     p1 = client.post("/api/nutrition/plan", headers=h, json={"start_date": s1, "day_types": ["base"] * 3}).json()["plan"]
     n_frozen = len(p1["to_freeze"])
     assert n_frozen == 6                                     # 3 dania × 2 porcje
+    assert p1["cost"]["cooked"] > 0
     # ponowne ułożenie tego samego planu nie dubluje porcji
     st = client.post("/api/nutrition/plan", headers=h, json={"start_date": s1, "day_types": ["base"] * 3}).json()
     assert len(st["freezer"]) == n_frozen and all(x["planned"] for x in st["freezer"])
     s2 = (TODAY + timedelta(days=4)).isoformat()
     st2 = client.post("/api/nutrition/plan", headers=h, json={"start_date": s2, "day_types": ["base"] * 3, "main_pots": 2}).json()
     used = [b for d in st2["plan"]["days"] for b in d["boxes"].values() if b["source"] == "freezer"]
+    assert all(b["cost"] > 0 for b in used)                  # koszt porcji zapisany w zamrażarce
+    assert all(x["cost"] > 0 for x in st2["freezer"])
     assert len(used) == 2 and sum(x["status"] == "reserved" for x in st2["freezer"]) == 2
     # porcja wzięta do planu wraca do zamrażarki, gdy w tym dniu jesz na mieście
     day = next(d for d in st2["plan"]["days"] if any(b["source"] == "freezer" for b in d["boxes"].values()))
@@ -318,3 +366,41 @@ def test_goal_settings(client, session):
 def test_logout_ends_session(client, session):
     client.post("/api/logout", headers=session)
     assert client.post("/api/nutrition/state", json={}, headers=session).status_code == 401
+
+
+def test_four_day_plan_gets_a_breakfast_that_lasts():
+    """Dwa najdawniej jedzone śniadania są 3-dniowe – na 4 dni jedno trzeba podmienić."""
+    ch = prefs.choices(prefs.Prefs())
+    used = {c.id: "2026-12-01" for c in ch if c.recipe.meal == "breakfast" and c.recipe.fridge_days == 4}
+    assert all(c.recipe.fridge_days == 3 for c in planner.pick_breakfasts(ch, 3, used))
+    bf = planner.pick_breakfasts(ch, 4, used)
+    assert len(bf) == 2 and any(c.recipe.fridge_days == 4 for c in bf)
+    mains = planner.pick_mains(ch, 3, 4, {})
+    plan = planner.build_plan(date(2026, 12, 16), ["base"] * 4, {"base": 2200, "training": 2800}, bf, mains, 75, 1600)
+    assert len(plan["days"]) == 4
+
+
+def test_four_day_plan_with_manual_short_breakfast(client, session, monkeypatch):
+    """Ręcznie wybrane śniadanie 3-dniowe: drugie (automatyczne) musi wytrzymać 4 dni,
+    także gdy 4-dniowe były jedzone niedawno (automat wybrałby najpierw 3-dniowe)."""
+    recent = {c.id: TODAY.isoformat() for c in CHOICES.values()
+              if c.recipe.meal == "breakfast" and c.recipe.fridge_days == 4}
+    monkeypatch.setattr(service, "last_used", lambda plans: recent)
+    start = (TODAY + timedelta(days=1)).isoformat()
+    short = ["twarozek-z-jagodami", "salatka-sniadaniowa-z-jajkiem", "skyr-z-owsianka-i-truskawkami",
+             "twarozek-z-morelami-i-otrebami"]
+    for rid in short:
+        r = client.post("/api/nutrition/plan", headers=session,
+                        json={"start_date": start, "day_types": ["base"] * 4, "breakfasts": [rid]})
+        assert r.status_code == 200, (rid, r.text)
+    r = client.post("/api/nutrition/plan", headers=session,
+                    json={"start_date": start, "day_types": ["base"] * 4, "breakfasts": short[:2]})
+    assert r.status_code == 422 and "4 dni" in r.json()["detail"]
+
+
+def test_cost_estimate_marks_skip_pantry():
+    p = plan(mains=[CHOICES["barszcz-z-fasola-jas"], *MAINS[:2]])
+    est = {x["id"]: x["cost_est"] for x in p["pots"]}
+    assert est["chili-z-indykiem"] == []                               # tylko przyprawy szacunkowe
+    assert est["barszcz-z-fasola-jas"] == ["Fasola Jaś (sucha)", "Koperek"]
+    assert "Kmin rzymski" in p["cost"]["estimated"] and "Kmin rzymski" not in p["cost"]["receipt_estimated"]

@@ -180,6 +180,12 @@
         <div class="n-warn" x-show="nState.plan.warnings.length"><template x-for="w in nState.plan.warnings"><div x-text="'⚠ ' + w"></div></template></div>
         <div class="n-warn" x-show="nState.plan.meta && nState.plan.meta.debt_kcal">Plan lżejszy łącznie o <span x-text="nState.plan.meta && nState.plan.meta.debt_kcal"></span> kcal (nadwyżka „na mieście”).</div>
 
+        <div class="n-cost" x-show="nState.plan.cost">
+            💰 Gotowanie: <b x-text="nState.plan.cost && nZl(nState.plan.cost.cooked)"></b>
+            <small>(zużyte składniki<span x-show="nState.plan.pots.some(r => r.freeze_n)">, razem z porcjami do zamrażarki</span>)</small>
+            · szacunek paragonu: <b x-text="nState.plan.cost && nZl(nState.plan.cost.receipt)"></b> <small>(całe opakowania, bez szafki – szczegóły przy liście zakupów)</small>
+            <div class="sub" x-show="nState.plan.cost && nState.plan.cost.estimated.length" x-text="nEstNote(nState.plan.cost)"></div>
+        </div>
         <div class="n-scroll">
         <table class="n-days-tbl">
             <thead><tr><th>Dzień</th><th>kcal</th>
@@ -189,7 +195,7 @@
             <template x-for="d in nState.plan.days" :key="d.date">
                 <tr :class="{today: d.date === nState.today}">
                     <td><b x-text="fmtDay(d.date)"></b><br><small x-text="d.type === 'training' ? '🏃 trening' : '🛋 baza'"></small></td>
-                    <td x-text="d.kcal + (d.adjust ? ' (' + d.adjust + ')' : '')"></td>
+                    <td><span x-text="d.kcal + (d.adjust ? ' (' + d.adjust + ')' : '')"></span><br><small x-text="nDayCost(d)"></small></td>
                     <template x-for="m in nMeals()" :key="m">
                         <td><span x-text="d.boxes[m].name"></span><br><small x-text="d.boxes[m].kcal + ' kcal · ' + nBoxNote(d.boxes[m])"></small>
                             <small x-show="d.boxes[m].pot && potW[d.boxes[m].pot]" x-text="' → ' + nBoxG(d.boxes[m].pot, d.boxes[m].share) + ' g'"></small></td>
@@ -212,7 +218,8 @@
                 <div class="card n-recipe">
                     <h4><span x-text="r.kind === 'breakfast' ? 'Śniadanie' : 'Danie obiadowe'"></span>: <span x-text="r.name"></span></h4>
                     <div class="sub">Garnek: <b x-text="r.pot_kcal"></b> kcal – <span x-text="r.boxes + ' ' + nPl(r.boxes, 'pudełko', 'pudełka', 'pudełek')"></span> na ten plan<span x-show="r.freeze_n"> + <b x-text="r.freeze_n"></b> <span x-text="nPl(r.freeze_n, 'porcja', 'porcje', 'porcji')"></span> do zamrażarki po <span x-text="r.freeze_kcal"></span> kcal (<span x-text="r.freeze_share"></span>% garnka każda, zjeść do <span x-text="fmtDay(r.eat_by)"></span>)</span>
-                        · na 1000 kcal: białko <span x-text="r.per_1000.protein"></span> g, sód <span x-text="r.per_1000.sodium_mg"></span> mg, potas <span x-text="r.per_1000.potassium_mg"></span> mg</div>
+                        · na 1000 kcal: białko <span x-text="r.per_1000.protein"></span> g, sód <span x-text="r.per_1000.sodium_mg"></span> mg, potas <span x-text="r.per_1000.potassium_mg"></span> mg
+                        <span x-show="r.cost !== undefined">· 💰 garnek <b x-text="r.cost !== undefined && nZl(r.cost) + nCostMark(r.cost_est)"></b></span></div>
                     <div class="n-pot"><label>Waga garnka bez naczynia (g):</label>
                         <input type="number" min="0" step="10" x-model.number="potW[r.key]" placeholder="po ugotowaniu">
                         <span x-show="potW[r.key]" x-text="nPotSplit(r)"></span></div>
@@ -228,11 +235,16 @@
         </div>
 
         <h3 class="n-h">🛒 Lista zakupów</h3>
+        <p class="sub" x-show="nState.plan.cost">Szacunek paragonu: <b x-text="nState.plan.cost && nZl(nState.plan.cost.receipt)"></b>
+            – całe opakowania wg cen odniesienia (na wagę: za masę z obierkami), bez przypraw i tłuszczów z szafki.
+            Część opakowań zostanie na następny raz, dlatego to więcej niż koszt gotowania.</p>
         <div class="n-shop">
             <template x-for="c in nState.plan.shopping" :key="c.category">
                 <div><h4 x-text="c.category"></h4>
                     <ul><template x-for="i in c.items" :key="i.id">
-                        <li><b x-text="i.name"></b> – <span x-text="i.buy"></span> <small x-show="!i.buy.startsWith('sprawdź')" x-text="'(' + i.g + ' g' + (i.leftover_g ? ', zostanie ' + i.leftover_g + ' g' : '') + ')'"></small></li>
+                        <li><b x-text="i.name"></b> – <span x-text="i.buy"></span> <small x-show="!i.buy.startsWith('sprawdź')" x-text="'(' + i.g + ' g' + (i.leftover_g ? ', zostanie ' + i.leftover_g + ' g' : '') + ')'"></small>
+                            <small x-show="i.receipt" :title="i.receipt && (i.receipt.store + ': ' + i.receipt.offer)"
+                                   x-text="i.receipt && ('· ≈ ' + nZl(i.receipt.price) + (i.receipt.estimated ? '*' : ''))"></small></li>
                     </template></ul></div>
             </template>
         </div>
@@ -246,7 +258,7 @@
         <div class="n-frz">
             <template x-for="x in nState.freezer" :key="x.id">
                 <div class="n-frz-item" :class="{res: x.status === 'reserved', exp: x.expired}">
-                    <b x-text="x.name"></b> <small x-text="x.kcal + ' kcal'"></small><br>
+                    <b x-text="x.name"></b> <small x-text="x.kcal + ' kcal' + (x.cost != null ? ' · ' + nZl(x.cost) : '')"></small><br>
                     <small x-text="(x.planned ? 'zamrozisz ' : 'zamrożone ') + fmtDay(x.frozen_on) + ' · zjeść do ' + fmtDay(x.eat_by) + (x.expired ? ' – po terminie' : '')"></small><br>
                     <small x-show="x.status === 'reserved'" x-text="'w planie na ' + fmtDay(x.reserved_day)"></small>
                     <span x-show="x.status !== 'reserved'" class="n-frz-btn">

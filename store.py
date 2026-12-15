@@ -408,7 +408,8 @@ def add_freezer(email: str, portions: list[dict], frozen_on: str, source_plan: s
         db.executemany(
             "INSERT INTO freezer(email, recipe_id, frozen_on, eat_by, source_plan, status, data) VALUES (?, ?, ?, ?, ?, 'in', ?)",
             [(email, x["recipe_id"], frozen_on, x["eat_by"], source_plan,
-              json.dumps({k: x[k] for k in ("name", "meal", "kcal", "per_kcal")})) for x in portions])
+              json.dumps({k: x[k] for k in ("name", "meal", "kcal", "per_kcal", "cost", "cost_est") if k in x}))
+             for x in portions])
 
 
 def reset_plan_freezer(email: str, plan: str) -> None:

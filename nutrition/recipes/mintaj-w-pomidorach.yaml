@@ -1,0 +1,29 @@
+name: Mintaj w pomidorach z fasolką i ryżem
+meal: lunch
+fridge_days: 3
+freezable: true
+freezer_tip: Zamrażaj w pudełku od razu po wystudzeniu, do 3 miesięcy. Rozmrażaj w lodówce przez noc.
+microwave_tip: Przykryj i podgrzewaj 3 min na 600 W – na pełnej mocy ryba wysycha. Nie mieszaj mocno.
+ingredients:   # gramy na ok. 1000 kcal (produkty suche przed gotowaniem)
+  mintaj_mrozony: 295
+  pomidory_krojone: 365
+  fasolka_mrozona: 230
+  por: 90
+  marchew: 110
+  ryz_brazowy: 100
+  oliwa: 14
+  koncentrat_pomidorowy: 25
+  czosnek: 7
+  natka_pietruszki: 14
+  tymianek: 1
+  papryka_slodka: 3
+  pieprz: 1
+substitutes:
+  mintaj_mrozony: losos
+  ryz_brazowy: kasza_peczak
+steps:
+- Rybę rozmroź w lodówce, osusz papierem i pokrój w duże kawałki. Ryż ugotuj osobno, bez soli.
+- Na oliwie zeszklij por i marchew, dodaj czosnek, paprykę i tymianek.
+- Dodaj pomidory i koncentrat; duś 10 min. Dodaj fasolkę i gotuj 6 min.
+- Ułóż rybę w sosie, przykryj i duś 7–8 min bez mieszania.
+- Posyp natką. Układaj ryż i rybę obok siebie w pudełkach.

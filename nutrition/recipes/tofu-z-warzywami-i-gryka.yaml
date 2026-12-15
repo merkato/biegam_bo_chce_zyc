@@ -1,0 +1,30 @@
+name: Tofu w sosie pomidorowym z kaszą gryczaną
+meal: lunch
+fridge_days: 4
+freezable: true
+freezer_tip: Zamrażaj w pudełku od razu po wystudzeniu, do 3 miesięcy. Rozmrażaj w lodówce przez noc.
+microwave_tip: Przykryj i podgrzewaj 2–3 min na 800 W, w połowie przemieszaj. Jeśli zgęstniało, dolej łyżkę wody.
+ingredients:   # gramy na ok. 1000 kcal (produkty suche przed gotowaniem)
+  tofu_naturalne: 225
+  kasza_gryczana: 105
+  pomidory_krojone: 360
+  papryka_czerwona: 185
+  szpinak_mrozony: 155
+  marchew: 105
+  cebula: 90
+  czosnek: 8
+  olej_rzepakowy: 6
+  papryka_wedzona: 4
+  imbir_mielony: 2
+  koncentrat_pomidorowy: 20
+  sol: 0.5
+substitutes:
+  tofu_naturalne: piers_kurczaka
+  kasza_gryczana: ryz_brazowy
+  papryka_czerwona: cukinia
+steps:
+- Tofu odsącz, odciśnij w papierze i pokrój w kostkę. Kaszę ugotuj osobno, bez soli.
+- Tofu podsmaż na oleju na złoto, oprósz papryką wędzoną i odłóż.
+- Na tej samej patelni podsmaż cebulę, marchew i paprykę; dodaj czosnek i imbir.
+- Dodaj pomidory, koncentrat i szpinak; duś 12 min, dopraw solą.
+- Wmieszaj tofu, ułóż obok kaszy i rozłóż do pudełek.

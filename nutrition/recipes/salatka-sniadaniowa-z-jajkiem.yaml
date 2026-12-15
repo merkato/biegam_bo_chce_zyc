@@ -1,0 +1,24 @@
+name: Sałatka śniadaniowa z serkiem wiejskim, jajkiem i ziemniakami
+meal: breakfast
+fridge_days: 3
+freezable: false
+ingredients:   # gramy na ok. 1000 kcal (produkty suche przed gotowaniem)
+  serek_wiejski_lekki: 215
+  jaja: 104
+  ziemniaki: 485
+  pomidory_koktajlowe: 215
+  ogorek: 160
+  szpinak_swiezy: 55
+  slonecznik: 20
+  koperek: 11
+  oliwa: 9
+  pieprz: 1
+substitutes:
+  szpinak_swiezy: papryka_czerwona
+  serek_wiejski_lekki: twarog_poltlusty
+steps:
+- Ziemniaki ugotuj w mundurkach bez soli, wystudź, obierz i pokrój w kostkę.
+- Jaja ugotuj na twardo (10 min), wystudź i pokrój w ćwiartki.
+- Pomidorki zostaw w całości, ogórka pokrój w grube półplasterki – mniej puszczą wodę.
+- Ziemniaki wymieszaj z oliwą, koperkiem i pieprzem, ułóż na szpinaku z warzywami i jajkiem.
+- Serek wiejski na wierzch. Nie dosalaj – serek ma już sól. Jedz na zimno.

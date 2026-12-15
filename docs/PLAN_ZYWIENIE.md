@@ -249,6 +249,33 @@ Zależności: dochodzi tylko `PyYAML` (Etap 4: `anthropic`).
   wpisywania czegokolwiek. Ma sens dopiero, gdy plan faktycznie jest w
   użyciu; to ten sam pomysł co samokalibrujące się VDOT.
 
+## Rozszerzona baza i ceny (grudzień 2026)
+
+- **Produkty:** 54 → 102. Nabiał wg asortymentu Biedronki i Lidla (skyr, twaróg
+  chudy, kefir wysokobiałkowy, serek wiejski lekki, mozzarella light…), reszta
+  głównie z Auchan. Potasu nie ma na etykietach, więc jest z tabel (USDA).
+- **Przepisy:** 9 → 25 (7 śniadań, 9 obiadów, 9 kolacji), te same granice: ~1000 kcal,
+  najwyżej 750 mg sodu na 1000 kcal, ≥ 3 dni w lodówce.
+- **Świadomie poza bazą (za słone):** ser sałatkowy / feta, sery żółte, wędliny, ryby
+  wędzone, kiszonki, tofu wędzone, passata z solą, kukurydza i groszek konserwowy.
+- **Ceny:** `nutrition/prices.yaml`, osobno od `foods.yaml`, bo zmieniają się częściej.
+  Pierwsza oferta = cena odniesienia, dalej inne sklepy i promocje. `waste_pct`
+  dolicza obierki i pestki. Pozycje `source: szacunek` wymagają wpisania ceny.
+- **Koszt:** `catalog.cost({id: gramy})` = koszt zużytych składników (nie paragon). ✅ W planie:
+  - garnek: koszt jego składników (z porcjami do zamrażarki); pudełko = garnek × udział;
+    dzień = suma pudełek;
+  - porcja do zamrażarki zapisuje swój koszt w bazie (JSON porcji); porcje sprzed
+    wprowadzenia cen dają „+ N bez ceny” zamiast 0 zł;
+  - lista zakupów: osobno **szacunek paragonu** wg ceny odniesienia: pakowane =
+    całe opakowania (5% luzu), „na wagę”/„luz” i ceny szacunkowe = za masę, w obu
+    przypadkach z obierkami (`waste_pct`); przyprawy i tłuszcze z szafki pominięte;
+  - `*` = w koszcie jest cena `szacunek` (przy garnkach tylko produkty z listy zakupów,
+    przyprawy wymienione zbiorczo);
+  - zapisane wcześniej plany nie mają kosztu – UI go wtedy nie pokazuje
+    (`PLAN_VERSION` bez zmian).
+- **Nie pobierać cen automatycznie:** Biedronka nie podaje cen na stronie, a sklep
+  Auchan blokuje seryjne zapytania (HTTP 405). Aktualizacja ręczna, z paragonu.
+
 ## Uwagi zdrowotne (do stopki wydruku)
 
 - Cel potasu > 4000 mg jest typowy dla DASH, ale **przy chorobie nerek albo

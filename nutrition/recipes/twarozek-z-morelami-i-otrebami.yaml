@@ -1,0 +1,21 @@
+name: Twarożek chudy z morelami, otrębami i kiwi
+meal: breakfast
+fridge_days: 3
+freezable: false
+ingredients:   # gramy na ok. 1000 kcal (produkty suche przed gotowaniem)
+  twarog_chudy: 290
+  kefir_wysokobialkowy: 240
+  otreby_owsiane: 60
+  platki_owsiane: 45
+  morele_suszone: 45
+  kiwi: 145
+  slonecznik: 19
+substitutes:
+  kiwi: pomarancza
+  slonecznik: pestki_dyni
+  kefir_wysokobialkowy: kefir
+steps:
+- Twaróg rozgnieć widelcem z kefirem na gładką masę.
+- Wmieszaj otręby, płatki i morele pokrojone w kostkę.
+- Rozłóż do pudełek, słonecznik na wierzch.
+- Kiwi obierz i dodaj dopiero rano albo trzymaj w osobnym pojemniku – z nabiałem po nocy gorzknieje.

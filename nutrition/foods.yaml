@@ -27,6 +27,23 @@ jagody_mrozone:    {name: Jagody / borówki mrożone, kcal: 51, protein: 0.4, fa
 jablko:            {name: Jabłko, kcal: 52, protein: 0.3, fat: 0.2, carbs: 13.8, sodium_mg: 1, potassium_mg: 107, category: Warzywa i owoce, piece_g: 180, piece_name: szt.}
 banan:             {name: Banan (obrany), kcal: 89, protein: 1.1, fat: 0.3, carbs: 22.8, sodium_mg: 1, potassium_mg: 358, category: Warzywa i owoce, piece_g: 120, piece_name: szt.}
 cytryna_sok:       {name: Sok z cytryny, kcal: 22, protein: 0.4, fat: 0.2, carbs: 6.9, sodium_mg: 1, potassium_mg: 103, category: Warzywa i owoce, piece_g: 40, piece_name: cytryna}
+burak:             {name: Burak czerwony, kcal: 43, protein: 1.6, fat: 0.2, carbs: 9.6, sodium_mg: 78, potassium_mg: 325, category: Warzywa i owoce, piece_g: 150, piece_name: szt.}
+buraki_gotowane:   {name: Buraki gotowane (próżniowo), kcal: 44, protein: 1.7, fat: 0.2, carbs: 10, sodium_mg: 77, potassium_mg: 305, category: Warzywa i owoce, package_g: 500, note: "bez octu i soli"}
+kapusta_biala:     {name: Kapusta biała, kcal: 25, protein: 1.3, fat: 0.1, carbs: 5.8, sodium_mg: 18, potassium_mg: 170, category: Warzywa i owoce}
+por:               {name: Por, kcal: 61, protein: 1.5, fat: 0.3, carbs: 14.2, sodium_mg: 20, potassium_mg: 180, category: Warzywa i owoce, piece_g: 150, piece_name: szt.}
+pietruszka_korzen: {name: Pietruszka korzeń, kcal: 49, protein: 2.6, fat: 0.5, carbs: 10.5, sodium_mg: 34, potassium_mg: 399, category: Warzywa i owoce, piece_g: 80, piece_name: szt.}
+seler_korzen:      {name: Seler korzeniowy, kcal: 42, protein: 1.5, fat: 0.3, carbs: 9.2, sodium_mg: 100, potassium_mg: 300, category: Warzywa i owoce}
+dynia:             {name: Dynia piżmowa, kcal: 45, protein: 1.0, fat: 0.1, carbs: 11.7, sodium_mg: 4, potassium_mg: 352, category: Warzywa i owoce}
+szpinak_swiezy:    {name: Szpinak świeży, kcal: 23, protein: 2.9, fat: 0.4, carbs: 3.6, sodium_mg: 79, potassium_mg: 558, category: Warzywa i owoce, package_g: 200}
+koperek:           {name: Koperek, kcal: 43, protein: 3.5, fat: 1.1, carbs: 7, sodium_mg: 61, potassium_mg: 738, category: Warzywa i owoce, package_g: 25, piece_name: pęczek}
+kalafior_mrozony:  {name: Kalafior mrożony, kcal: 25, protein: 1.9, fat: 0.3, carbs: 5, sodium_mg: 24, potassium_mg: 193, category: Warzywa i owoce, package_g: 450, note: mrożonki}
+fasolka_mrozona:   {name: Fasolka szparagowa mrożona, kcal: 33, protein: 1.8, fat: 0.2, carbs: 7.5, sodium_mg: 3, potassium_mg: 186, category: Warzywa i owoce, package_g: 450, note: mrożonki}
+groszek_mrozony:   {name: Groszek zielony mrożony, kcal: 81, protein: 5.4, fat: 0.4, carbs: 14.5, sodium_mg: 5, potassium_mg: 244, category: Warzywa i owoce, package_g: 450, note: "mrożonki, bez soli (konserwowy jest słony)"}
+maliny_mrozone:    {name: Maliny mrożone, kcal: 42, protein: 1.1, fat: 0.2, carbs: 7.2, sodium_mg: 1, potassium_mg: 151, category: Warzywa i owoce, package_g: 300, note: mrożonki}
+truskawki_mrozone: {name: Truskawki mrożone, kcal: 35, protein: 0.4, fat: 0.1, carbs: 9.1, sodium_mg: 2, potassium_mg: 148, category: Warzywa i owoce, package_g: 450, note: mrożonki}
+pomarancza:        {name: Pomarańcza (obrana), kcal: 47, protein: 0.9, fat: 0.1, carbs: 11.8, sodium_mg: 0, potassium_mg: 181, category: Warzywa i owoce, piece_g: 180, piece_name: szt.}
+kiwi:              {name: Kiwi (obrane), kcal: 61, protein: 1.1, fat: 0.5, carbs: 14.7, sodium_mg: 3, potassium_mg: 312, category: Warzywa i owoce, piece_g: 75, piece_name: szt.}
+gruszka:           {name: Gruszka, kcal: 57, protein: 0.4, fat: 0.1, carbs: 15.2, sodium_mg: 1, potassium_mg: 116, category: Warzywa i owoce, piece_g: 170, piece_name: szt.}
 
 # --- Mięso i nabiał -----------------------------------------------------------
 piers_kurczaka:    {name: Pierś z kurczaka, kcal: 120, protein: 22.5, fat: 2.6, carbs: 0, sodium_mg: 45, potassium_mg: 334, category: Mięso i nabiał, note: "surowa, bez nastrzykiwania solanką", traits: [mieso, drob]}
@@ -35,6 +52,21 @@ jogurt_naturalny:  {name: Jogurt naturalny 2%, kcal: 61, protein: 4.6, fat: 2.0,
 mleko:             {name: Mleko 2%, kcal: 50, protein: 3.3, fat: 2.0, carbs: 4.8, sodium_mg: 45, potassium_mg: 145, category: Mięso i nabiał, package_g: 1000, traits: [laktoza]}
 twarog_poltlusty:  {name: Twaróg półtłusty, kcal: 133, protein: 18.7, fat: 4.7, carbs: 3.7, sodium_mg: 40, potassium_mg: 120, category: Mięso i nabiał, package_g: 250, traits: [laktoza]}
 kefir:             {name: Kefir 2%, kcal: 51, protein: 3.4, fat: 2.0, carbs: 4.7, sodium_mg: 40, potassium_mg: 160, category: Mięso i nabiał, package_g: 400, traits: [laktoza]}
+twarog_chudy:      {name: Twaróg chudy, kcal: 86, protein: 16, fat: 0.5, carbs: 4, sodium_mg: 40, potassium_mg: 120, category: Mięso i nabiał, package_g: 250, traits: [laktoza]}
+skyr_naturalny:    {name: Skyr naturalny 0%, kcal: 65, protein: 12, fat: 0, carbs: 4.1, sodium_mg: 44, potassium_mg: 150, category: Mięso i nabiał, package_g: 400, note: "z 12 g białka na 100 g – są też skyry z 7,5 g", traits: [laktoza]}
+kefir_wysokobialkowy: {name: Kefir wysokobiałkowy, kcal: 59, protein: 7.2, fat: 1.4, carbs: 4.5, sodium_mg: 40, potassium_mg: 160, category: Mięso i nabiał, package_g: 420, traits: [laktoza]}
+maslanka:          {name: Maślanka naturalna, kcal: 40, protein: 3.2, fat: 1, carbs: 4.6, sodium_mg: 50, potassium_mg: 150, category: Mięso i nabiał, package_g: 1000, note: "naturalna, nie owocowa (cukier)", traits: [laktoza]}
+serek_wiejski_lekki: {name: Serek wiejski lekki 3%, kcal: 85, protein: 12, fat: 3, carbs: 2.5, sodium_mg: 200, potassium_mg: 90, category: Mięso i nabiał, package_g: 200, note: "solony: ok. 0,5 g soli na 100 g", traits: [laktoza]}
+mozzarella_light:  {name: Mozzarella light (odsączona), kcal: 180, protein: 20, fat: 10, carbs: 1.5, sodium_mg: 240, potassium_mg: 90, category: Mięso i nabiał, package_g: 125, note: "porównaj sól na etykiecie (0,5–0,7 g na 100 g)", traits: [laktoza]}
+mleko_bez_laktozy: {name: Mleko 2% bez laktozy, kcal: 49, protein: 3, fat: 2, carbs: 4.8, sodium_mg: 40, potassium_mg: 145, category: Mięso i nabiał, package_g: 1000}
+jaja:              {name: Jaja (bez skorupki), kcal: 140, protein: 12.5, fat: 9.7, carbs: 0.6, sodium_mg: 140, potassium_mg: 130, category: Mięso i nabiał, piece_g: 52, piece_name: szt.}
+tofu_naturalne:    {name: Tofu naturalne, kcal: 129, protein: 13, fat: 7.5, carbs: 1.8, sodium_mg: 80, potassium_mg: 150, category: Mięso i nabiał, package_g: 180, note: "naturalne, nie wędzone (5 razy więcej soli)", traits: [straczki]}
+filet_z_indyka:    {name: Filet z piersi indyka, kcal: 114, protein: 23.7, fat: 1.5, carbs: 0.1, sodium_mg: 113, potassium_mg: 242, category: Mięso i nabiał, note: "surowy, 100% mięsa – „na kotlety” bywa solony (0,9 g soli)", traits: [mieso, drob]}
+schab:             {name: Schab bez kości, kcal: 143, protein: 21.4, fat: 5.7, carbs: 0, sodium_mg: 52, potassium_mg: 389, category: Mięso i nabiał, note: "surowy, bez marynaty i solanki", traits: [mieso, wieprzowina]}
+wolowina_gulasz:   {name: Wołowina na gulasz (chuda), kcal: 130, protein: 22, fat: 4.3, carbs: 0, sodium_mg: 58, potassium_mg: 350, category: Mięso i nabiał, package_g: 400, traits: [mieso, wolowina]}
+losos:             {name: Łosoś świeży (filet), kcal: 208, protein: 20.4, fat: 13.4, carbs: 0, sodium_mg: 59, potassium_mg: 363, category: Mięso i nabiał, note: "świeży, nie wędzony", traits: [ryby]}
+mintaj_mrozony:    {name: Filet z mintaja mrożony, kcal: 73, protein: 16.6, fat: 0.6, carbs: 0, sodium_mg: 120, potassium_mg: 320, category: Mięso i nabiał, package_g: 450, note: "mrożonki, 100% ryby bez fosforanów i soli", traits: [ryby]}
+
 # --- Suche i sypkie (także puszki i słoiki) ------------------------------------
 platki_owsiane:    {name: Płatki owsiane górskie, kcal: 379, protein: 13.2, fat: 6.5, carbs: 67.7, sodium_mg: 6, potassium_mg: 362, category: Suche i sypkie, package_g: 500, traits: [gluten]}
 kasza_jaglana:     {name: Kasza jaglana, kcal: 378, protein: 11.0, fat: 4.2, carbs: 72.8, sodium_mg: 5, potassium_mg: 195, category: Suche i sypkie, package_g: 400}
@@ -55,6 +87,18 @@ orzechy_wloskie:   {name: Orzechy włoskie, kcal: 654, protein: 15.2, fat: 65.2,
 pestki_dyni:       {name: Pestki dyni (niesolone), kcal: 559, protein: 30.2, fat: 49.0, carbs: 10.7, sodium_mg: 7, potassium_mg: 809, category: Suche i sypkie, package_g: 200}
 maslo_orzechowe:   {name: Masło orzechowe 100% bez soli, kcal: 588, protein: 25.1, fat: 50.4, carbs: 19.6, sodium_mg: 17, potassium_mg: 649, category: Suche i sypkie, package_g: 340, traits: [orzechy]}
 miod:              {name: Miód, kcal: 304, protein: 0.3, fat: 0, carbs: 82.4, sodium_mg: 4, potassium_mg: 52, category: Suche i sypkie, package_g: 400}
+kasza_peczak:      {name: Kasza jęczmienna pęczak, kcal: 350, protein: 10, fat: 1.5, carbs: 74, sodium_mg: 9, potassium_mg: 300, category: Suche i sypkie, package_g: 500, traits: [gluten]}
+komosa_ryzowa:     {name: Komosa ryżowa, kcal: 368, protein: 14.1, fat: 6.1, carbs: 64.2, sodium_mg: 5, potassium_mg: 563, category: Suche i sypkie, package_g: 250}
+otreby_owsiane:    {name: Otręby owsiane, kcal: 246, protein: 17.3, fat: 7, carbs: 66.2, sodium_mg: 4, potassium_mg: 566, category: Suche i sypkie, package_g: 200, traits: [gluten]}
+soczewica_zielona: {name: Soczewica zielona (sucha), kcal: 352, protein: 24.6, fat: 1.1, carbs: 63.4, sodium_mg: 6, potassium_mg: 677, category: Suche i sypkie, package_g: 400, traits: [straczki]}
+fasola_jas_sucha:  {name: Fasola Jaś (sucha), kcal: 303, protein: 20, fat: 1.3, carbs: 43, sodium_mg: 4, potassium_mg: 1500, category: Suche i sypkie, package_g: 500, note: "namoczyć na noc", traits: [straczki]}
+ciecierzyca_sucha: {name: Ciecierzyca (sucha), kcal: 378, protein: 20.5, fat: 6, carbs: 63, sodium_mg: 24, potassium_mg: 718, category: Suche i sypkie, package_g: 400, note: "namoczyć na noc", traits: [straczki]}
+groch_luskany:     {name: Groch łuskany połówki, kcal: 352, protein: 23.8, fat: 1.2, carbs: 63.7, sodium_mg: 15, potassium_mg: 823, category: Suche i sypkie, package_g: 500, traits: [straczki]}
+tunczyk_puszka:    {name: Tuńczyk w sosie własnym (odsączony), kcal: 75, protein: 17, fat: 0.5, carbs: 0.5, sodium_mg: 244, potassium_mg: 200, category: Suche i sypkie, package_g: 120, piece_name: puszka, note: "puszka 170 g = ok. 120 g po odsączeniu", traits: [ryby]}
+nasiona_chia:      {name: Nasiona chia, kcal: 486, protein: 16.5, fat: 30.7, carbs: 42.1, sodium_mg: 16, potassium_mg: 407, category: Suche i sypkie, package_g: 200}
+migdaly:           {name: Migdały, kcal: 579, protein: 21.2, fat: 49.9, carbs: 21.6, sodium_mg: 1, potassium_mg: 733, category: Suche i sypkie, package_g: 100, traits: [orzechy]}
+slonecznik:        {name: Słonecznik łuskany (niesolony), kcal: 584, protein: 20.8, fat: 51.5, carbs: 20, sodium_mg: 9, potassium_mg: 645, category: Suche i sypkie, package_g: 500}
+morele_suszone:    {name: Morele suszone, kcal: 241, protein: 3.4, fat: 0.5, carbs: 62.6, sodium_mg: 10, potassium_mg: 1162, category: Suche i sypkie, package_g: 200}
 
 # --- Przyprawy i tłuszcze -----------------------------------------------------
 oliwa:             {name: Oliwa z oliwek, kcal: 884, protein: 0, fat: 100, carbs: 0, sodium_mg: 2, potassium_mg: 1, category: Przyprawy i tłuszcze, package_g: 500}
@@ -68,3 +112,8 @@ oregano:           {name: Oregano suszone, kcal: 265, protein: 9.0, fat: 4.3, ca
 majeranek:         {name: Majeranek suszony, kcal: 271, protein: 12.7, fat: 7.0, carbs: 60.6, sodium_mg: 77, potassium_mg: 1522, category: Przyprawy i tłuszcze}
 cynamon:           {name: Cynamon, kcal: 247, protein: 4.0, fat: 1.2, carbs: 80.6, sodium_mg: 10, potassium_mg: 431, category: Przyprawy i tłuszcze}
 pieprz:            {name: Pieprz czarny, kcal: 251, protein: 10.4, fat: 3.3, carbs: 64.0, sodium_mg: 20, potassium_mg: 1329, category: Przyprawy i tłuszcze}
+kurkuma:           {name: Kurkuma mielona, kcal: 312, protein: 9.7, fat: 3.3, carbs: 67.1, sodium_mg: 27, potassium_mg: 2080, category: Przyprawy i tłuszcze}
+imbir_mielony:     {name: Imbir mielony, kcal: 335, protein: 9, fat: 4.2, carbs: 71.6, sodium_mg: 27, potassium_mg: 1320, category: Przyprawy i tłuszcze}
+tymianek:          {name: Tymianek suszony, kcal: 276, protein: 9.1, fat: 7.4, carbs: 63.9, sodium_mg: 55, potassium_mg: 814, category: Przyprawy i tłuszcze}
+bazylia:           {name: Bazylia suszona, kcal: 233, protein: 23, fat: 4.1, carbs: 47.8, sodium_mg: 76, potassium_mg: 2630, category: Przyprawy i tłuszcze}
+ocet_jablkowy:     {name: Ocet jabłkowy, kcal: 21, protein: 0, fat: 0, carbs: 0.9, sodium_mg: 5, potassium_mg: 73, category: Przyprawy i tłuszcze, package_g: 500}

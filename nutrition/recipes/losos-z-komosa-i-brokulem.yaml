@@ -1,0 +1,24 @@
+name: Łosoś z komosą, brokułem i sosem koperkowym
+meal: dinner
+fridge_days: 3
+freezable: false
+ingredients:   # gramy na ok. 1000 kcal (produkty suche przed gotowaniem)
+  losos: 165
+  komosa_ryzowa: 95
+  brokul_mrozony: 315
+  groszek_mrozony: 105
+  skyr_naturalny: 155
+  koperek: 16
+  cytryna_sok: 25
+  szpinak_swiezy: 65
+  czosnek: 3
+  pieprz: 1
+substitutes:
+  komosa_ryzowa: kasza_bulgur
+  skyr_naturalny: jogurt_naturalny
+  groszek_mrozony: fasolka_mrozona
+steps:
+- Łososia skrop połową soku, oprósz pieprzem i piecz 12–14 min w 190°C; wystudź.
+- Komosę przepłucz i ugotuj bez soli; brokuł i groszek gotuj 4 min, zahartuj zimną wodą.
+- 'Sos: skyr, koperek, reszta soku, przeciśnięty czosnek, pieprz.'
+- Na komosie ze szpinakiem ułóż warzywa i rybę w kawałkach, sos w osobnym pojemniczku. Jedz na zimno.

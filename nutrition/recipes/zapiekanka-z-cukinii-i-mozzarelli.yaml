@@ -1,0 +1,30 @@
+name: Zapiekanka z cukinią, fasolą i mozzarellą light
+meal: dinner
+fridge_days: 3
+freezable: true
+freezer_tip: Zamrażaj w pudełku od razu po wystudzeniu, do 3 miesięcy. Rozmrażaj w lodówce przez noc.
+microwave_tip: Podgrzewaj bez przykrycia 3 min na 700 W.
+ingredients:   # gramy na ok. 1000 kcal (produkty suche przed gotowaniem)
+  makaron_pelnoziarnisty: 105
+  cukinia: 330
+  papryka_czerwona: 140
+  pomidory_krojone: 380
+  fasola_biala_puszka: 95
+  mozzarella_light: 120
+  cebula: 85
+  czosnek: 8
+  koncentrat_pomidorowy: 19
+  oliwa: 8
+  bazylia: 2
+  oregano: 2
+  pieprz: 1
+substitutes:
+  papryka_czerwona: marchew
+  fasola_biala_puszka: ciecierzyca_puszka
+  mozzarella_light: tofu_naturalne
+steps:
+- Makaron ugotuj 2 min krócej niż na opakowaniu, bez soli.
+- Na oliwie zeszklij cebulę, dodaj cukinię i paprykę w kostce, smaż 6 min.
+- Dodaj czosnek, zioła, pomidory i koncentrat; duś 10 min. Dodaj odsączoną, przepłukaną fasolę i makaron.
+- Przełóż do naczynia, na wierzch porwana, odsączona mozzarella. Piecz 20 min w 190°C.
+- Wystudź i pokrój na porcje według wag z karty.

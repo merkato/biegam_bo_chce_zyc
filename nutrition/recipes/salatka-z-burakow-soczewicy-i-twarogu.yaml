@@ -1,0 +1,24 @@
+name: Sałatka z buraków, soczewicy i twarogu
+meal: dinner
+fridge_days: 3
+freezable: false
+ingredients:   # gramy na ok. 1000 kcal (produkty suche przed gotowaniem)
+  buraki_gotowane: 370
+  soczewica_zielona: 100
+  twarog_poltlusty: 140
+  szpinak_swiezy: 90
+  pomarancza: 165
+  slonecznik: 18
+  oliwa: 9
+  ocet_jablkowy: 14
+  tymianek: 1
+  pieprz: 1
+substitutes:
+  slonecznik: orzechy_wloskie
+  szpinak_swiezy: kapusta_biala
+  twarog_poltlusty: tofu_naturalne
+steps:
+- Soczewicę ugotuj bez soli (ok. 25 min), odcedź i wystudź.
+- Wymieszaj oliwę, ocet, tymianek i pieprz; polej ciepłą soczewicę.
+- Buraki i pomarańczę pokrój w kostkę, wymieszaj z soczewicą.
+- Na dno pudełka szpinak, na to sałatka, na wierzch pokruszony twaróg i słonecznik. Jedz na zimno.

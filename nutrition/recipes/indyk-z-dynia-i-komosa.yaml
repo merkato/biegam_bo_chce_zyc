@@ -1,0 +1,29 @@
+name: Indyk z dynią, ciecierzycą i komosą w kurkumie
+meal: lunch
+fridge_days: 4
+freezable: true
+freezer_tip: Zamrażaj w pudełku od razu po wystudzeniu, do 3 miesięcy. Rozmrażaj w lodówce przez noc.
+microwave_tip: Przykryj i podgrzewaj 2–3 min na 800 W, w połowie przemieszaj. Jeśli zgęstniało, dolej łyżkę wody.
+ingredients:   # gramy na ok. 1000 kcal (produkty suche przed gotowaniem)
+  filet_z_indyka: 210
+  dynia: 320
+  ciecierzyca_puszka: 110
+  komosa_ryzowa: 75
+  szpinak_mrozony: 135
+  cebula: 90
+  czosnek: 7
+  olej_rzepakowy: 9
+  kurkuma: 3
+  imbir_mielony: 2
+  kmin_rzymski: 2
+  cytryna_sok: 18
+substitutes:
+  filet_z_indyka: piers_kurczaka
+  dynia: batat
+  komosa_ryzowa: kasza_bulgur
+steps:
+- Komosę przepłucz na sitku gorącą wodą i ugotuj osobno, bez soli.
+- Indyka w kostce obsmaż na oleju z cebulą; dodaj czosnek, kurkumę, imbir i kmin, smaż minutę.
+- Dodaj dynię w kostce i 150 ml wody; duś 12 min.
+- Dodaj szpinak i odsączoną, przepłukaną ciecierzycę; gotuj 5 min.
+- Dopraw sokiem z cytryny, wymieszaj z komosą i rozłóż do pudełek.

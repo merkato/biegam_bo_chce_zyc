@@ -1,0 +1,31 @@
+name: Gulasz wołowy z burakiem i pęczakiem
+meal: lunch
+fridge_days: 4
+freezable: true
+freezer_tip: Zamrażaj w pudełku od razu po wystudzeniu, do 3 miesięcy. Rozmrażaj w lodówce przez noc.
+microwave_tip: Przykryj i podgrzewaj 2–3 min na 800 W, w połowie przemieszaj. Jeśli zgęstniało, dolej łyżkę wody.
+ingredients:   # gramy na ok. 1000 kcal (produkty suche przed gotowaniem)
+  wolowina_gulasz: 245
+  burak: 275
+  marchew: 110
+  pietruszka_korzen: 90
+  cebula: 100
+  czosnek: 7
+  kasza_peczak: 85
+  koncentrat_pomidorowy: 18
+  olej_rzepakowy: 9
+  majeranek: 2
+  tymianek: 1
+  papryka_slodka: 3
+  ocet_jablkowy: 9
+  pieprz: 1
+  sol: 0.5
+substitutes:
+  wolowina_gulasz: schab
+  kasza_peczak: kasza_gryczana
+steps:
+- Pęczak ugotuj osobno wg opakowania, bez soli.
+- Mięso obsmaż na oleju partiami, dodaj cebulę i czosnek, smaż 3 min.
+- Dodaj paprykę, majeranek, tymianek, pieprz, sól i wodę do przykrycia mięsa; duś 60 min.
+- Dodaj buraka, marchew i pietruszkę w kostce 1,5 cm oraz koncentrat; duś jeszcze 35–40 min.
+- Na koniec wlej ocet – utrwala kolor i zastępuje sól. Wymieszaj z pęczakiem i rozłóż do pudełek.

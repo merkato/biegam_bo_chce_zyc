@@ -1,0 +1,30 @@
+name: Makaron z soczewicą po bolońsku
+meal: lunch
+fridge_days: 4
+freezable: true
+freezer_tip: Zamrażaj w pudełku od razu po wystudzeniu, do 3 miesięcy. Rozmrażaj w lodówce przez noc.
+microwave_tip: Przykryj i podgrzewaj 2–3 min na 800 W, w połowie przemieszaj. Jeśli zgęstniało, dolej łyżkę wody.
+ingredients:   # gramy na ok. 1000 kcal (produkty suche przed gotowaniem)
+  soczewica_zielona: 100
+  makaron_pelnoziarnisty: 80
+  pomidory_krojone: 370
+  marchew: 120
+  seler_korzen: 90
+  cebula: 100
+  czosnek: 7
+  koncentrat_pomidorowy: 25
+  oliwa: 14
+  bazylia: 2
+  oregano: 2
+  papryka_wedzona: 2
+  pieprz: 1
+  sol: 0.5
+substitutes:
+  seler_korzen: pietruszka_korzen
+  soczewica_zielona: soczewica_czerwona
+steps:
+- Na oliwie zeszklij cebulę, dodaj startą marchew i seler, smaż 5 min.
+- Dodaj czosnek, bazylię, oregano, paprykę i przepłukaną soczewicę, smaż minutę.
+- Wlej pomidory i 500 ml wody; duś pod przykryciem 30 min, aż soczewica zmięknie.
+- Dopiero teraz dodaj koncentrat, sól i pieprz – wcześniej kwas i sól utrudniają mięknięcie.
+- Makaron ugotuj al dente bez soli, wymieszaj z sosem i rozłóż do pudełek.

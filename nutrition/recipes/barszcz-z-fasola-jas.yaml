@@ -1,0 +1,30 @@
+name: Barszcz ukraiński z fasolą Jaś
+meal: dinner
+fridge_days: 4
+freezable: true
+freezer_tip: Zamrażaj w pudełku od razu po wystudzeniu, do 3 miesięcy. Rozmrażaj w lodówce przez noc.
+microwave_tip: Podgrzewaj w misce pod przykryciem 3 min na 800 W, przemieszaj. Zgęstnieje – dolej trochę wody.
+ingredients:   # gramy na ok. 1000 kcal (produkty suche przed gotowaniem)
+  fasola_jas_sucha: 130
+  burak: 305
+  ziemniaki: 220
+  kapusta_biala: 130
+  marchew: 85
+  pietruszka_korzen: 50
+  cebula: 80
+  czosnek: 9
+  olej_rzepakowy: 16
+  koncentrat_pomidorowy: 17
+  koperek: 9
+  majeranek: 2
+  ocet_jablkowy: 13
+  pieprz: 1
+  sol: 0.5
+substitutes:
+  koperek: natka_pietruszki
+steps:
+- Fasolę namocz na noc, odlej wodę, zalej świeżą i gotuj 60–75 min do miękkości.
+- Na oleju zeszklij cebulę, dodaj buraki, marchew i pietruszkę starte na grubych oczkach i ocet; duś 10 min.
+- Dodaj ziemniaki w kostce, kapustę i 1 l wody; gotuj 20 min.
+- Dodaj odcedzoną fasolę, koncentrat, czosnek, majeranek, sól i pieprz; gotuj 5 min.
+- Wmieszaj koperek i rozłóż do pudełek. Łyżkę jogurtu dodaj dopiero przy jedzeniu.

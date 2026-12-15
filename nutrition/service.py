@@ -133,11 +133,18 @@ def make_plan(email: str, today: date, start: date, day_types: list[str], breakf
     by_id = {c.id: c for c in all_choices}
 
     bf = [_choice(by_id, r, True) for r in (breakfasts or []) if r][:2]
-    for c in planner.pick_breakfasts(all_choices, n, used):
+    manual = len(bf)
+    auto = planner.pick_breakfasts(all_choices, n, used)
+    for c in auto:
         if len(bf) < 2 and c.id not in {x.id for x in bf}:
             bf.append(c)
     if not bf:
         raise ValueError("Brak dostępnego śniadania – sprawdź preferencje.")
+    ordered = sorted((c for c in all_choices if c.available and c.recipe.meal == "breakfast"),
+                     key=lambda c: (used.get(c.id, ""), c.id))
+    bf = planner.ensure_lasting_breakfast(bf, manual, ordered, n)
+    if not any(c.recipe.fridge_days >= n or c.recipe.freezable for c in bf):
+        raise ValueError(f"Na {n} dni co najmniej jedno śniadanie musi wytrzymać {n} dni w lodówce – wybierz inne.")
 
     k = main_pots or (len([m for m in (mains or []) if m]) or planner.default_main_pots(len(stock)))
     mn = [_choice(by_id, r, False) for r in (mains or []) if r][:k]
@@ -178,7 +185,7 @@ def freezer_list(email: str, today: date) -> list[dict]:
         if x["status"] == "reserved" and x["reserved_day"] < today.isoformat():
             continue
         out.append({k: x[k] for k in ("id", "recipe_id", "name", "meal", "kcal", "frozen_on", "eat_by",
-                                      "status", "reserved_day")} | {"expired": x["eat_by"] < today.isoformat(),
+                                      "status", "reserved_day")} | {"cost": x.get("cost"), "expired": x["eat_by"] < today.isoformat(),
                                                                     "planned": x["frozen_on"] > today.isoformat()})
     return out
 

@@ -1,0 +1,19 @@
+name: Skyr z płatkami, truskawkami i chia
+meal: breakfast
+fridge_days: 3
+freezable: false
+ingredients:   # gramy na ok. 1000 kcal (produkty suche przed gotowaniem)
+  skyr_naturalny: 400
+  platki_owsiane: 90
+  truskawki_mrozone: 250
+  banan: 120
+  nasiona_chia: 25
+  migdaly: 15
+substitutes:
+  migdaly: slonecznik
+  truskawki_mrozone: maliny_mrozone
+steps:
+- Banana rozgnieć widelcem i wymieszaj ze skyrem, płatkami i chia.
+- Wmieszaj truskawki prosto z zamrażarki – puszczą sok, który wypiją płatki.
+- Rozłóż do pudełek według wag z karty, migdały posyp na wierzch.
+- Jedz na zimno, najwcześniej po nocy w lodówce.

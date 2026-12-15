@@ -1,0 +1,21 @@
+name: Owsianka na maślance z gruszką i słonecznikiem
+meal: breakfast
+fridge_days: 4
+freezable: false
+ingredients:   # gramy na ok. 1000 kcal (produkty suche przed gotowaniem)
+  platki_owsiane: 100
+  otreby_owsiane: 30
+  maslanka: 505
+  gruszka: 220
+  slonecznik: 25
+  morele_suszone: 25
+  cynamon: 2
+substitutes:
+  maslanka: kefir
+  gruszka: jablko
+  morele_suszone: banan
+steps:
+- Morele pokrój w drobną kostkę.
+- Wymieszaj płatki, otręby, maślankę, morele i cynamon.
+- Gruszkę zetrzyj na grubych oczkach (ze skórką) i od razu wmieszaj.
+- Rozłóż do pudełek, słonecznik na wierzch. Jedz na zimno po nocy w lodówce.

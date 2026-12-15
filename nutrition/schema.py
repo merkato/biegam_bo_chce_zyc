@@ -44,6 +44,29 @@ class Food(_Strict):
     traits: list[Trait] = []                                # np. [mieso, drob]
 
 
+class Offer(_Strict):
+    """Cena jednego opakowania (albo kilograma) w konkretnym sklepie."""
+    store: str
+    name: str
+    price: float = Field(gt=0)                              # zł
+    grams: float = Field(gt=0)                              # masa, za którą jest cena (puszki: po odsączeniu)
+    source: Literal["sklep", "indeks", "gazetka", "artykul", "dostawa", "szacunek"]
+    date: str | None = None                                 # RRRR-MM-DD; None = dzień nieznany
+    promo: bool = False
+
+
+class Price(_Strict):
+    """Ceny produktu; pierwsza oferta to cena odniesienia."""
+    offers: list[Offer] = Field(min_length=1)
+    waste_pct: float = Field(default=0, ge=0, lt=100)       # obierki, skórka, pestki
+
+    @property
+    def per_100g(self) -> float:
+        """zł za 100 g części jadalnej."""
+        o = self.offers[0]
+        return o.price / o.grams * 100 / (1 - self.waste_pct / 100)
+
+
 class Recipe(_Strict):
     """Przepis; gramatury składników na ok. 1000 kcal całości."""
     name: str

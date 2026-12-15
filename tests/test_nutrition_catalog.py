@@ -64,6 +64,25 @@ def test_nutrition_sums_per_100g():
     assert n.kcal == pytest.approx(104) and n.sodium_mg == pytest.approx(2 + 387.58)
 
 
+# --- ceny --------------------------------------------------------------------
+
+def test_every_food_has_a_price_and_no_orphans():
+    assert set(catalog.prices()) == set(FOODS)
+
+
+def test_prices_have_dates_where_known():
+    for fid, p in catalog.prices().items():
+        for o in p.offers:
+            assert (o.date is not None) == (o.source in ("sklep", "gazetka", "artykul")), fid
+
+
+def test_cost_counts_waste_and_used_part_of_package():
+    b = catalog.prices()["banan"]
+    o = b.offers[0]
+    assert catalog.cost({"banan": 100}) == pytest.approx(o.price / o.grams * 100 / (1 - b.waste_pct / 100))
+    assert catalog.cost({"banan": 200, "sol": 1}) > catalog.cost({"banan": 200})
+
+
 # --- preferencje -------------------------------------------------------------
 
 def test_disliked_food_is_swapped_when_recipe_has_substitute():
@@ -107,7 +126,8 @@ def test_food_trait_swaps_or_excludes():
     c = prefs.apply("chili-z-indykiem", RECIPES["chili-z-indykiem"], prefs.Prefs(dislike_traits={"mieso": ""}))
     assert not c.available                                          # indyk -> kurczak, nadal mięso
     by_id = {c.id: c for c in prefs.choices(prefs.Prefs(dislike_traits={"owoce_morza": "", "ryby": ""}))}
-    assert all(c.available for c in by_id.values())                 # na razie nic takiego w bazie
+    assert {i for i, c in by_id.items() if not c.available} == {"mintaj-w-pomidorach", "losos-z-komosa-i-brokulem"}
+    assert by_id["salatka-z-tunczykiem-i-ziemniakami"].swaps == [("tunczyk_puszka", "ciecierzyca_puszka")]
 
 
 def test_traits_of_dish():

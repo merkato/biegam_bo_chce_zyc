@@ -1,0 +1,26 @@
+name: Schab duszony z kapustą, koperkiem i ziemniakami
+meal: lunch
+fridge_days: 3
+freezable: false
+microwave_tip: Przykryj i podgrzewaj 2–3 min na 800 W, w połowie przemieszaj. Jeśli zgęstniało, dolej łyżkę wody.
+ingredients:   # gramy na ok. 1000 kcal (produkty suche przed gotowaniem)
+  schab: 235
+  kapusta_biala: 395
+  ziemniaki: 480
+  marchew: 85
+  cebula: 85
+  koperek: 13
+  olej_rzepakowy: 10
+  koncentrat_pomidorowy: 17
+  majeranek: 2
+  papryka_wedzona: 2
+  pieprz: 1
+  sol: 0.5
+substitutes:
+  schab: filet_z_indyka
+  koperek: natka_pietruszki
+steps:
+- Schab pokrój w kostkę, obsmaż na oleju z cebulą.
+- Dodaj poszatkowaną kapustę, startą marchew, majeranek, paprykę wędzoną i 150 ml wody; duś 20 min.
+- Dodaj ziemniaki w kostce 2 cm, koncentrat, sól i pieprz; duś jeszcze 20–25 min.
+- Wmieszaj koperek i rozłóż do pudełek według wag z karty.
