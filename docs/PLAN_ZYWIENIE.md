@@ -301,6 +301,22 @@ tygodniami**: kategorie „Suche i sypkie”, „Przyprawy i tłuszcze” i mro�
   „po rabacie” (`promo`). `catalog.prices()` stawia je przed `prices.yaml`, więc ceny
   z paragonu stają się cenami odniesienia. Towar na wagę: cena za kg, liczony za masę.
 
+## Dania gotowe, mrożone (grudzień 2026)
+
+Czasem zamiast gotować kupujemy mrożone dania (Chef Select z Lidla, 11–15 zł za
+opakowanie na 2 porcje). Lista w `nutrition/ready.yaml`: wartości na 100 g z etykiety,
+masa opakowania, liczba porcji, cena (na razie `szacunek` 13 zł), jak podgrzać, cechy.
+
+- „Danie gotowe do zamrażarki” w karcie zamrażarki: opakowanie -> porcje w tabeli
+  `freezer` (`recipe_id` = `gotowe:<id>`, `ready: true`, `source_plan` = `gotowe`,
+  więc ponowne ułożenie planu ich nie kasuje). Termin: data z opakowania albo 3 miesiące.
+- Planer bierze je jak własne porcje z zamrażarki (stałe kcal, świeże pudełka domykają
+  dzień); najpierw idą porcje z krótszym terminem, więc gotowce czekają na „czasami”.
+- Bez podpowiedzi „przełóż wieczorem do lodówki” – grzejesz z mrożonego wg opakowania.
+- Sód z soli (1 g soli = 400 mg sodu): porcja ma ok. 1000–1100 mg – ostrzeżenia dnia
+  działają jak przy przepisach. Potasu etykiety nie podają, liczony jako 0.
+- Do dodania: paella (brak zdjęcia tabeli wartości odżywczych).
+
 ## Uwagi zdrowotne (do stopki wydruku)
 
 - Cel potasu > 4000 mg jest typowy dla DASH, ale **przy chorobie nerek albo

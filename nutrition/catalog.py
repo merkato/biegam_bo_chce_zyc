@@ -11,7 +11,7 @@ import yaml
 
 import store
 
-from .schema import Config, Food, Price, Recipe
+from .schema import Config, Food, Price, ReadyMeal, Recipe
 
 ROOT = Path(__file__).parent
 NUTRIENTS = ("kcal", "protein", "fat", "carbs", "sodium_mg", "potassium_mg")
@@ -30,6 +30,19 @@ def config() -> Config:
 @lru_cache
 def foods() -> dict[str, Food]:
     return {k: Food.model_validate(v) for k, v in _yaml(ROOT / "foods.yaml").items()}
+
+
+@lru_cache
+def ready_meals() -> dict[str, ReadyMeal]:
+    """Dania gotowe z ready.yaml (id bez prefiksu; w zamrażarce recipe_id = „gotowe:<id>”)."""
+    return {k: ReadyMeal.model_validate(v) for k, v in _yaml(ROOT / "ready.yaml").items()}
+
+
+def ready_portion(r: ReadyMeal) -> "Nutrition":
+    """Wartości jednej porcji (sód z soli: 1 g soli = 400 mg sodu; potasu etykiety nie podają -> 0)."""
+    g = r.pack_g / r.portions / 100
+    p = r.per_100g
+    return Nutrition(p.kcal * g, p.protein * g, p.fat * g, p.carbs * g, p.salt_g * 400 * g, 0.0)
 
 
 _observed: dict[str, list[dict]] = {}

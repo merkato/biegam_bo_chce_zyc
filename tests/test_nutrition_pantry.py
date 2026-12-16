@@ -197,3 +197,47 @@ def test_price_observations_order():
     store.save_price_obs("pieprz", {"store": "B", "name": "nowa", "price": 4.0, "grams": 80, "source": "paragon",
                                     "date": "2026-12-10", "promo": False})
     assert [o["name"] for o in store.load_price_obs()["pieprz"]][:3] == ["nowa", "stara", "nowa promo"]
+
+
+# --- dania gotowe (mrożonki z Lidla) -------------------------------------------------
+
+def test_ready_meal_values_from_label():
+    n = catalog.ready_portion(catalog.ready_meals()["penne-gorgonzola"])
+    assert round(n.kcal) == 480 and n.sodium_mg == pytest.approx(1125)      # 375 g, sól 0,75 g/100 g
+    assert round(catalog.ready_portion(catalog.ready_meals()["farfalle-srodziemnomorskie"]).kcal) == 375
+
+
+def test_ready_meal_goes_to_freezer_and_plan(client, session):
+    st = client.post("/api/nutrition/state", headers=session, json={}).json()
+    penne = next(m for m in st["ready_meals"] if m["id"] == "penne-gorgonzola")
+    assert penne["kcal"] == 480 and penne["cost"] == 6.5 and penne["estimated"]
+    r = client.post("/api/nutrition/freezer/ready", headers=session, json={"id": "penne-gorgonzola", "packs": 2})
+    frz = r.json()["freezer"]
+    assert len(frz) == 4 and all(x["ready"] and x["recipe_id"] == "gotowe:penne-gorgonzola" for x in frz)
+    s1 = (TODAY + timedelta(days=1)).isoformat()
+    p = client.post("/api/nutrition/plan", headers=session,
+                    json={"start_date": s1, "day_types": ["base"] * 3, "main_pots": 2}).json()["plan"]
+    boxes = [b for d in p["days"] for b in d["boxes"].values() if b["source"] == "freezer"]
+    assert len(boxes) == 2 and all(b["ready"] and b["kcal"] == 480 and b["cost"] == 6.5 for b in boxes)
+    day = next(d for d in p["days"] if any(b["source"] == "freezer" for b in d["boxes"].values()))
+    assert abs(sum(b["kcal"] for b in day["boxes"].values()) - day["kcal"]) <= 3   # świeże pudełka domykają dzień
+    # ponowne ułożenie planu nie kasuje kupionych porcji
+    st = client.post("/api/nutrition/plan", headers=session, json={"start_date": s1, "day_types": ["base"] * 3}).json()
+    assert sum(x["ready"] for x in st["freezer"]) == 4
+
+
+def test_ready_meal_validation(client, session):
+    def add(**kw):
+        return client.post("/api/nutrition/freezer/ready", headers=session, json={"id": "bami-goreng", **kw})
+    assert client.post("/api/nutrition/freezer/ready", headers=session, json={"id": "paella"}).status_code == 422
+    assert add(packs=0).status_code == 422 and add(packs=11).status_code == 422
+    assert add(eat_by="2020-01-01").status_code == 422
+    ok = add(eat_by=(TODAY + timedelta(days=200)).isoformat())
+    assert ok.status_code == 200 and ok.json()["freezer"][0]["eat_by"] == (TODAY + timedelta(days=200)).isoformat()
+
+
+def test_ready_meal_disliked_traits(client, session):
+    client.post("/api/nutrition/prefs", headers=session, json={"dislike_traits": {"laktoza": ""}})
+    st = client.post("/api/nutrition/state", headers=session, json={}).json()
+    by = {m["id"]: m for m in st["ready_meals"]}
+    assert by["penne-gorgonzola"]["disliked"] == ["Nabiał z laktozą"] and by["farfalle-srodziemnomorskie"]["disliked"] == []

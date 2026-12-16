@@ -188,9 +188,51 @@ def freezer_list(email: str, today: date) -> list[dict]:
         if x["status"] == "reserved" and x["reserved_day"] < today.isoformat():
             continue
         out.append({k: x[k] for k in ("id", "recipe_id", "name", "meal", "kcal", "frozen_on", "eat_by",
-                                      "status", "reserved_day")} | {"cost": x.get("cost"), "expired": x["eat_by"] < today.isoformat(),
+                                      "status", "reserved_day")} | {"cost": x.get("cost"), "ready": x.get("ready", False),
+                                                                    "heat": x.get("heat"), "expired": x["eat_by"] < today.isoformat(),
                                                                     "planned": x["frozen_on"] > today.isoformat()})
     return out
+
+
+READY_PREFIX = "gotowe:"
+READY_KEEP_DAYS = 90          # bez daty z opakowania: zjeść w ciągu 3 miesięcy
+
+
+def ready_listing(email: str) -> list[dict]:
+    """Dania gotowe do wyboru: wartości porcji, koszt i cechy, których nie lubisz."""
+    disliked = prefs.load(email).dislike_traits
+    out = []
+    for k, r in catalog.ready_meals().items():
+        n = catalog.ready_portion(r)
+        out.append({"id": k, "name": r.name, "store": r.store, "portions": r.portions, "kcal": round(n.kcal),
+                    "sodium_mg": round(n.sodium_mg), "protein": round(n.protein, 1), "heat": r.heat,
+                    "cost": round(r.price / r.portions, 2), "estimated": r.price_source == "szacunek",
+                    "disliked": [TRAIT_LABELS[t] for t in r.traits if t in disliked]})
+    return out
+
+
+def add_ready(email: str, today: date, ready_id: str, packs: int, eat_by: str | None = None) -> None:
+    """Kupione danie gotowe -> porcje w zamrażarce (planer weźmie je jak własne porcje)."""
+    r = catalog.ready_meals().get(ready_id)
+    if r is None:
+        raise ValueError("Nie ma takiego dania gotowego.")
+    if not 1 <= packs <= 10:
+        raise ValueError("Opakowań: od 1 do 10.")
+    if eat_by:
+        try:
+            day = date.fromisoformat(eat_by)
+        except ValueError:
+            raise ValueError("Data „najlepiej spożyć przed” w formacie RRRR-MM-DD.")
+        if not today <= day <= today + timedelta(days=730):
+            raise ValueError("Data „najlepiej spożyć przed” od dziś do dwóch lat naprzód.")
+    else:
+        day = today + timedelta(days=READY_KEEP_DAYS)
+    n = catalog.ready_portion(r)
+    portion = {"recipe_id": READY_PREFIX + ready_id, "name": r.name, "meal": "lunch", "kcal": round(n.kcal),
+               "per_kcal": {f: getattr(n, f) / n.kcal for f in catalog.NUTRIENTS}, "eat_by": day.isoformat(),
+               "cost": round(r.price / r.portions, 2), "cost_est": [r.name] if r.price_source == "szacunek" else [],
+               "ready": True, "heat": r.heat}
+    store.add_freezer(email, [portion] * (packs * r.portions), today.isoformat(), "gotowe")
 
 
 def freezer_remove(email: str, portion_id: int, reason: str) -> None:
@@ -365,6 +407,7 @@ def state(email: str, today: date, plan_start: str | None = None) -> dict:
         "default_main_pots": planner.default_main_pots(len(freezer_stock(email, start))),
         "freezer": freezer_list(email, today),
         "pantry": pantry.listing(email), "pantry_foods": pantry.tracked_foods(),
+        "ready_meals": ready_listing(email),
         "ai": claude.enabled(),
         "proposals": proposals.listing(email),
         "lookups": finder.recent(email),

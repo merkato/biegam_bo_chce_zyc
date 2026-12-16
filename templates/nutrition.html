@@ -265,12 +265,28 @@
             <template x-for="x in nState.freezer" :key="x.id">
                 <div class="n-frz-item" :class="{res: x.status === 'reserved', exp: x.expired}">
                     <b x-text="x.name"></b> <small x-text="x.kcal + ' kcal' + (x.cost != null ? ' · ' + nZl(x.cost) : '')"></small><br>
-                    <small x-text="(x.planned ? 'zamrozisz ' : 'zamrożone ') + fmtDay(x.frozen_on) + ' · zjeść do ' + fmtDay(x.eat_by) + (x.expired ? ' – po terminie' : '')"></small><br>
+                    <small x-text="(x.ready ? 'kupione ' : (x.planned ? 'zamrozisz ' : 'zamrożone ')) + fmtDay(x.frozen_on) + ' · zjeść do ' + fmtDay(x.eat_by) + (x.expired ? ' – po terminie' : '')"></small><br>
                     <small x-show="x.status === 'reserved'" x-text="'w planie na ' + fmtDay(x.reserved_day)"></small>
                     <span x-show="x.status !== 'reserved'" class="n-frz-btn">
                         <a href="#" @click.prevent="nFreezerRemove(x.id, 'taken')">wyjęte</a> · <a href="#" @click.prevent="nFreezerRemove(x.id, 'discarded')">wyrzucone</a></span>
                 </div>
             </template>
+        </div>
+        <div class="n-ready" x-show="nState.ready_meals && nState.ready_meals.length">
+            <h4>🛍 Danie gotowe do zamrażarki</h4>
+            <p class="sub">Kupione mrożonki (np. Chef Select z Lidla). Każde opakowanie to kilka porcji – planer weźmie je jak
+                własne porcje z zamrażarki, a resztę dnia domkną świeże pudełka. Uwaga na sód: porcja ma ok. 1000–1100 mg.
+                * cena szacunkowa.</p>
+            <div class="n-pantry-add">
+                <select x-model="readyAdd.id">
+                    <option value="">– wybierz danie –</option>
+                    <template x-for="m in nState.ready_meals" :key="m.id"><option :value="m.id" x-text="nReadyLabel(m)"></option></template>
+                </select>
+                <input type="number" min="1" max="10" x-model="readyAdd.packs" title="opakowań">
+                <button class="btn" :disabled="!readyAdd.id" @click="nReadyAdd()">Dodaj</button>
+            </div>
+            <label class="sub">Najlepiej spożyć przed (z opakowania, opcjonalnie; bez daty: 3 miesiące)
+                <input type="date" x-model="readyAdd.eat_by" style="width:auto; display:inline"></label>
         </div>
     </div>
 

@@ -291,6 +291,19 @@ def nutrition_freezer_remove(body: FreezerRemoveIn, authorization: str = Header(
     return {"freezer": service.freezer_list(email, date.today())}
 
 
+class ReadyIn(_Body):
+    id: str
+    packs: int = 1
+    eat_by: str | None = None
+
+
+@app.post("/api/nutrition/freezer/ready")
+def nutrition_freezer_ready(body: ReadyIn, authorization: str = Header(None)):
+    email = _user(authorization)
+    _nutrition(service.add_ready, email, date.today(), body.id, body.packs, body.eat_by)
+    return {"freezer": service.freezer_list(email, date.today())}
+
+
 class PantrySetIn(_Body):
     food_id: str
     grams: float | None = None              # None = usuń (stan nieznany)

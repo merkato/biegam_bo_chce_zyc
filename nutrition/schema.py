@@ -55,6 +55,27 @@ class Offer(_Strict):
     promo: bool = False
 
 
+class ReadyPer100g(_Strict):
+    kcal: float = Field(gt=0)
+    protein: float = Field(ge=0)
+    fat: float = Field(ge=0)
+    carbs: float = Field(ge=0)
+    salt_g: float = Field(ge=0)
+
+
+class ReadyMeal(_Strict):
+    """Danie gotowe, mrożone (ready.yaml): do zamrażarki jako `portions` porcji z opakowania."""
+    name: str
+    store: str
+    pack_g: float = Field(gt=0)
+    portions: int = Field(ge=1, le=6)
+    price: float = Field(gt=0)
+    price_source: Literal["paragon", "sklep", "indeks", "gazetka", "artykul", "dostawa", "szacunek"]
+    per_100g: ReadyPer100g
+    heat: str | None = None
+    traits: list[Trait] = []
+
+
 class Price(_Strict):
     """Ceny produktu; pierwsza oferta to cena odniesienia."""
     offers: list[Offer] = Field(min_length=1)

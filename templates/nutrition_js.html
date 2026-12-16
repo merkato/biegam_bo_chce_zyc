@@ -15,7 +15,7 @@ function nutritionMixin() {
         goalForm: { mode: 'garmin', rate: 0.1 },
         prefsEdit: { dislike_foods: {}, never_foods: {}, dislike_traits: {}, dislike_recipes: {}, recipe_notes: {}, general_notes: '' },
         newPref: { food: '', kind: 'dislike_foods', reason: '' },
-        potW: {}, pantryAdd: { food: '', grams: '' }, receipt: null, receiptMsg: '', receiptErr: '',
+        potW: {}, readyAdd: { id: '', packs: 1, eat_by: '' }, pantryAdd: { food: '', grams: '' }, receipt: null, receiptMsg: '', receiptErr: '',
 
         showTab(t) {
             this.tab = t;
@@ -96,7 +96,7 @@ function nutritionMixin() {
             return this.nZl(d.cost) + (d.cost_missing ? ` + ${d.cost_missing} bez ceny` : '');
         },
         nBoxNote(b) {
-            if (b.source === 'freezer') return '🧊 z zamrażarki';
+            if (b.source === 'freezer') return b.ready ? '🧊 danie gotowe' + (b.heat ? ' – ' + b.heat : '') : '🧊 z zamrażarki';
             return b.share + '% garnka' + (b.frozen ? ', ❄ zamroź od razu' : '');
         },
         nPotSplit(r) {
@@ -116,7 +116,7 @@ function nutritionMixin() {
         nTomorrowFromFreezer() {
             const p = this.nState.plan, tomorrow = this.nAddDays(this.nState.today, 1);
             const d = p && p.days.find(d => d.date === tomorrow);
-            return d ? Object.values(d.boxes).filter(b => b.source === 'freezer') : [];
+            return d ? Object.values(d.boxes).filter(b => b.source === 'freezer' && !b.ready) : [];   // gotowe grzejesz z mrożonego
         },
         async nFreezerRemove(id, reason) {
             await this.nRun(async () => {
@@ -199,6 +199,19 @@ function nutritionMixin() {
                 const add = r.result.pantry.map(x => `${x.name} ${x.grams} g`).join(', ');
                 this.receiptMsg = `Zapisano ceny: ${r.result.prices}.` + (add ? ` Do szafki: ${add}.` : '');
             });
+        },
+
+        async nReadyAdd() {
+            await this.nRun(async () => {
+                const r = await this.nApi('/api/nutrition/freezer/ready', { id: this.readyAdd.id, packs: Number(this.readyAdd.packs),
+                                                                             eat_by: this.readyAdd.eat_by || null });
+                this.nState.freezer = r.freezer;
+                this.readyAdd = { id: '', packs: 1, eat_by: '' };
+            });
+        },
+        nReadyLabel(m) {
+            return `${m.name} – ${m.kcal} kcal, ${m.sodium_mg} mg sodu, ${this.nZl(m.cost)}${m.estimated ? '*' : ''} za porcję`
+                   + (m.disliked.length ? ` (nie lubisz: ${m.disliked.join(', ')})` : '');
         },
 
         nTodayPlanDay() {
@@ -334,7 +347,7 @@ function nutritionMixin() {
                 html = `<section class="r-page">${head('Lista zakupów')}<p>Gotujesz: ${menu}</p>${cost}<div class="n-p-shop">${cats}</div>${foot}</section>`;
             } else {
                 const menuRows = p.days.map(d => `<tr><td>${this.fmtDay(d.date)}${d.type === 'training' ? ' 🏃' : ''}${d.cost !== undefined ? `<br><small>${this.nDayCost(d)}</small>` : ''}</td>` +
-                    N_MEALS.map(m => { const b = d.boxes[m]; return `<td>${nEsc(b.name)}<br><small>${b.kcal} kcal${b.source === 'freezer' ? ' · 🧊 z zamrażarki' : (b.frozen ? ' · ❄ zamroź od razu' : '')}</small></td>`; }).join('') + `</tr>`).join('');
+                    N_MEALS.map(m => { const b = d.boxes[m]; return `<td>${nEsc(b.name)}<br><small>${b.kcal} kcal${b.source === 'freezer' ? (b.ready ? ' · 🧊 danie gotowe' : ' · 🧊 z zamrażarki') : (b.frozen ? ' · ❄ zamroź od razu' : '')}</small></td>`; }).join('') + `</tr>`).join('');
                 const pages = [`<section class="r-page">${head('Plan dni')}<table class="r-kpis n-p-boxes"><tr><th>Dzień</th>${N_MEALS.map(m => `<th>${L[m]}</th>`).join('')}</tr>${menuRows}</table>
                     <p>🧊 Porcję z zamrażarki przełóż do lodówki wieczór wcześniej.</p>${foot}</section>`];
                 p.pots.forEach(r => {

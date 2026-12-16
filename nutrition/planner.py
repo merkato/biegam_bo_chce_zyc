@@ -373,7 +373,7 @@ def build_plan(start: date, day_types: list[str], targets: dict[str, int], break
                 k = x["kcal"]
                 boxes[m] = {"kcal": round(k), "source": "freezer", "freezer_id": x["id"], "recipe_id": x["recipe_id"],
                             "name": x["name"], "frozen_on": x.get("frozen_on"), "cost": x.get("cost"),
-                            "cost_est": x.get("cost_est", [])}
+                            "cost_est": x.get("cost_est", []), "ready": x.get("ready", False), "heat": x.get("heat")}
             else:
                 c = pots[key]
                 k = rest * cfg.meals[m] / w

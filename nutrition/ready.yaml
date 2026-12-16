@@ -1,0 +1,42 @@
+# Dania gotowe, mrożone (kupione, nie gotowane). Trafiają do zamrażarki jako porcje
+# (portions na opakowanie) i planer bierze je do planu jak własne porcje z zamrażarki.
+#
+# per_100g – z etykiety (wartość odżywcza „na 100 g” po przygotowaniu); sól w g,
+#            sód liczy aplikacja (sól × 400 mg). Potasu etykiety nie podają – liczony jako 0,
+#            więc dzień z takim daniem może pokazać ostrzeżenie o niskim potasie.
+# price    – za opakowanie; price_source jak w prices.yaml (szacunek = do poprawki z paragonu).
+# heat     – jak podgrzać (z opakowania).
+# traits   – cechy jak w foods.yaml (dla „czego nie lubię”).
+
+penne-gorgonzola:
+  name: Penne Gorgonzola (Chef Select)
+  store: Lidl
+  pack_g: 750
+  portions: 2
+  price: 13.0
+  price_source: szacunek            # 11–15 zł wg użytkownika
+  per_100g: {kcal: 128, protein: 4.8, fat: 4.0, carbs: 17.8, salt_g: 0.75}
+  heat: patelnia 8–10 min · mikrofala 800 W ok. 14 min
+  traits: [laktoza, gluten]
+
+bami-goreng:
+  name: Bami Goreng z kurczakiem (Chef Select)
+  store: Lidl
+  pack_g: 750
+  portions: 2
+  price: 13.0
+  price_source: szacunek
+  per_100g: {kcal: 128, protein: 6.7, fat: 3.3, carbs: 16.9, salt_g: 0.72}
+  heat: na patelni albo w mikrofali (wg opakowania)
+  traits: [mieso, drob, grzyby, gluten]
+
+farfalle-srodziemnomorskie:
+  name: Farfalle po śródziemnomorsku (Chef Select)
+  store: Lidl
+  pack_g: 750
+  portions: 2
+  price: 13.0
+  price_source: szacunek
+  per_100g: {kcal: 100, protein: 3.2, fat: 2.2, carbs: 15.8, salt_g: 0.70}
+  heat: patelnia 9–11 min · mikrofala 800 W ok. 16 min
+  traits: [gluten]
