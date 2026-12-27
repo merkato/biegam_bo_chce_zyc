@@ -197,12 +197,44 @@ def aerobic_decoupling(details: dict) -> float | None:
     return round(float((ef1 - ef2) / ef1 * 100), 1)
 
 
+DECOUPLING_MAX_STOP_SHARE = 0.10   # postoje i marsz > 10% czasu po rozgrzewce: tętno odpoczywa
+DECOUPLING_MAX_ELEV_DIFF_M = 30    # różnica przewyższenia między połowami (np. pod górę, potem w dół)
+
+
+def decoupling_issue(details: dict) -> str | None:
+    """Dlaczego dryf z tego biegu jest niepewny (opis po polsku) albo None, gdy wiarygodny.
+
+    Postoje i marsz obniżają tętno w połowie, w której wypadły, a trasa „pod górę,
+    potem z górki” zmienia wysiłek między połowami bardziej, niż koryguje tempo
+    skorygowane o nachylenie. Takie biegi pokazujemy, ale nie liczymy do kafelka.
+    """
+    df = streams_1hz(details, {"hr": ("directHeartRate",), "speed": ("directGradeAdjustedSpeed", "directSpeed"),
+                               "ele": ("directElevation",)})
+    if df is None or len(df) < DECOUPLING_MIN_S:
+        return None
+    w = df.iloc[DECOUPLING_WARMUP_S:]
+    moving = (w["speed"] >= RUN_MIN_SPEED) & (w["speed"] < 10) & (w["hr"] > 60)
+    stop = 1 - float(moving.mean())
+    if stop > DECOUPLING_MAX_STOP_SHARE:
+        return f"postoje i marsz: {round(stop * 100)}% czasu"
+    ele = w.loc[moving, "ele"]
+    half = len(ele) // 2
+    e1, e2 = ele.iloc[:half].dropna(), ele.iloc[half:].dropna()
+    if len(e1) > 60 and len(e2) > 60:
+        d1, d2 = float(e1.iloc[-1] - e1.iloc[0]), float(e2.iloc[-1] - e2.iloc[0])
+        if abs(d2 - d1) > DECOUPLING_MAX_ELEV_DIFF_M:
+            return f"profil trasy: 1. połowa {d1:+.0f} m, 2. połowa {d2:+.0f} m"
+    return None
+
+
 # --- VDOT z równych odcinków biegu -----------------------------------------
 
 STEADY_BLOCK_S = 5 * 60   # blok ciągłego biegu
 STEADY_SPEED_CV = 0.10    # maks. zmienność tempa w bloku (interwały, podbiegi odpadają)
 STEADY_HR_SHIFT = 6       # maks. zmiana HR (bpm) między 1. a ostatnią minutą bloku
 STEADY_MIN_BLOCKS = 2     # co najmniej 10 min równego biegu
+STEADY_SMOOTH_S = 30      # równość tempa oceniamy po wygładzeniu – drgania GPS to nie zmiany tempa
+STEADY_STEP_S = 60        # nieudany blok: następna próba minutę dalej (okno przesuwane)
 # Forma (VDOT, tempo przy HR) tylko z bloków zaczynających się przed tą chwilą
 # biegu: 10 min rozgrzewki + 30 min. Dalej zmęczenie (dryf) zaniżałoby wynik –
 # to pokazuje osobno wskaźnik dryfu tętna.
@@ -228,14 +260,17 @@ def steady_blocks(details: dict) -> list[tuple[float, float, int]]:
     pieces = np.split(np.arange(len(run)), np.where(np.diff(run.index.values) > 5)[0] + 1)
     out = []
     for piece in pieces:
-        for i in range(0, len(piece) - STEADY_BLOCK_S + 1, STEADY_BLOCK_S):
+        # wygładzone tempo w obrębie fragmentu (bez mieszania z marszem obok)
+        smooth = pd.Series(sp_all[piece]).rolling(STEADY_SMOOTH_S, center=True, min_periods=1).mean().to_numpy()
+        i = 0
+        while i + STEADY_BLOCK_S <= len(piece):
             sl = piece[i:i + STEADY_BLOCK_S]
-            sp, hr = sp_all[sl], hr_all[sl]
-            if sp.std(ddof=1) / sp.mean() > STEADY_SPEED_CV:
+            sm, hr = smooth[i:i + STEADY_BLOCK_S], hr_all[sl]
+            if sm.std(ddof=1) / sm.mean() > STEADY_SPEED_CV or abs(hr[-60:].mean() - hr[:60].mean()) > STEADY_HR_SHIFT:
+                i += STEADY_STEP_S
                 continue
-            if abs(hr[-60:].mean() - hr[:60].mean()) > STEADY_HR_SHIFT:
-                continue
-            out.append((round(float(sp.mean()), 4), round(float(hr.mean()), 2), int(run.index.values[sl[0]])))
+            out.append((round(float(sp_all[sl].mean()), 4), round(float(hr.mean()), 2), int(run.index.values[sl[0]])))
+            i += STEADY_BLOCK_S
     return out
 
 
@@ -275,7 +310,7 @@ def steady_vo2max(details: dict, hr_rest: float, hr_max: float, until_s: int | N
 
 # --- wyniki z jednego biegu, liczone raz i zapisywane w bazie ---------------
 
-DERIVED_VERSION = 2   # podbij po zmianie wzorów – wyniki przeliczą się same (v2: czas bloku)
+DERIVED_VERSION = 3   # podbij po zmianie wzorów – wyniki przeliczą się same (v2: czas bloku; v3: okno przesuwane, niepewny dryf)
 MMP_WINDOWS = (10, 30, 60, 300, 1200, 3600)
 
 
@@ -284,7 +319,8 @@ def derive_run(details: dict) -> dict:
     p = power_series_1hz(details) if details else None
     mmp = {str(w): round(float(p.rolling(w).mean().max()), 1) for w in MMP_WINDOWS if p is not None and len(p) >= w}
     return {"v": DERIVED_VERSION, "blocks": steady_blocks(details) if details else [],
-            "decoupling": aerobic_decoupling(details) if details else None, "mmp": mmp}
+            "decoupling": aerobic_decoupling(details) if details else None,
+            "dec_issue": decoupling_issue(details) if details else None, "mmp": mmp}
 
 
 def mmp_from_derived(derived_list) -> list[float | None]:

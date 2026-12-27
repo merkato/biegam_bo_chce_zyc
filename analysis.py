@@ -14,6 +14,7 @@ import metrics as M
 
 
 DECOUPLING_MAX_RUNS = 20   # tyle ostatnich długich biegów z zakresu analizujemy
+DECOUPLING_RECENT_DAYS = 42  # kafelek dryfu: tylko biegi z tylu ostatnich dni
 SEG_DETAILS_PER_ANALYSIS = 30   # nowych szczegółów biegów na jedną analizę (ochrona przed banem)
 
 
@@ -162,7 +163,8 @@ def analyze(
     hr_max_auto = M.robust_max_hr(list(max_hr_history or []) + df.loc[df['is_run'], 'max_hr'].tolist())
     hr_max = user_hr_max if user_hr_max is not None else (hr_max_auto or 185)
     hr_max = max(hr_max, hr_rest + 20)
-    hr_ref = hr_cap or int(round(hr_rest + 0.65 * (hr_max - hr_rest)))
+    # zaokrąglone do 5 bpm, żeby nie przeskakiwało przy każdej zmianie mediany HR spoczynkowego
+    hr_ref = hr_cap or int(5 * round((hr_rest + 0.65 * (hr_max - hr_rest)) / 5))
 
     # TRIMP dla każdej aktywności obciążeniowej (bez tętna = 0)
     df['trimp'] = [calculate_trimp(h, d, hr_rest, hr_max) for h, d in zip(df['hr'], df['dur'])]
@@ -266,8 +268,11 @@ def analyze(
     for (_, row), der in zip(long_runs.iterrows(), get_derived(long_ids)):
         pct = der.get("decoupling") if der else None
         if pct is not None:
-            dec.append({"date": row['date'].strftime('%Y-%m-%d'), "pct": pct, "min": int(row['dur'] // 60)})
-    dec_recent = [d["pct"] for d in dec[-4:]]
+            dec.append({"date": row['date'].strftime('%Y-%m-%d'), "pct": pct, "min": int(row['dur'] // 60),
+                        "issue": der.get("dec_issue")})
+    # kafelek: tylko wiarygodne biegi z ostatnich 6 tygodni (starsze nie mówią o dzisiejszej formie)
+    dec_from = (min(today_ts, end_ts) - pd.Timedelta(days=DECOUPLING_RECENT_DAYS)).strftime('%Y-%m-%d')
+    dec_recent = [d["pct"] for d in dec if not d["issue"] and d["date"] > dec_from][-4:]
 
     # --- forma: VDOT, VO2max Garmina, tempo przy HR, prognozy ---
     recent_src = runs.loc[runs['date'] > runs['date'].max() - pd.Timedelta(days=42), 'vdot_src']

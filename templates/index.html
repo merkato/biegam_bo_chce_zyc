@@ -260,9 +260,9 @@
             <div class="card kpi" :class="k.decoupling == null ? '' : (k.decoupling < 5 ? 'good' : (k.decoupling <= 10 ? 'warn' : 'alert'))">
                 <h3>Dryf tętna (Pa:HR)</h3>
                 <div class="big"><span x-text="k.decoupling != null ? k.decoupling : '—'"></span> <span class="unit" x-show="k.decoupling != null">%</span></div>
-                <div class="sub" x-show="k.decoupling != null">mediana z <span x-text="k.decoupling_n"></span> ost. biegów ≥40 min ·
+                <div class="sub" x-show="k.decoupling != null">mediana z <span x-text="k.decoupling_n"></span> ost. biegów ≥40 min (6 tyg.) ·
                     <b x-text="k.decoupling < 5 ? 'solidna baza' : (k.decoupling <= 10 ? 'baza do budowy' : 'za długo / za mocno')"></b></div>
-                <div class="sub" x-show="k.decoupling == null" style="color:#999;">Brak biegów ≥40 min z tętnem i tempem</div>
+                <div class="sub" x-show="k.decoupling == null" style="color:#999;">Brak pewnych biegów ≥40 min z ostatnich 6 tygodni</div>
             </div>
             <div class="card kpi" :class="loadClass()">
                 <h3>Obciążenie</h3>
@@ -546,8 +546,9 @@ document.addEventListener('alpine:init', () => {
                 const ymax = Math.max(15, ...dec.map(d => d.pct + 2)), ymin = Math.min(0, ...dec.map(d => d.pct - 2));
                 this.renderPlot('chart-dec', [{
                     x: dec.map(d => d.date), y: dec.map(d => d.pct), type: 'bar', name: 'Dryf',
-                    marker: {color: dec.map(d => d.pct < 5 ? '#2ca02c' : (d.pct <= 10 ? '#e67e22' : '#d62728'))},
-                    customdata: dec.map(d => d.min), hovertemplate: '%{x}: %{y}% (bieg %{customdata} min)<extra></extra>'
+                    marker: {color: dec.map(d => d.issue ? '#b0b0b0' : (d.pct < 5 ? '#2ca02c' : (d.pct <= 10 ? '#e67e22' : '#d62728')))},
+                    customdata: dec.map(d => [d.min, d.issue ? `<br>niepewny – ${d.issue}` : '']),
+                    hovertemplate: '%{x}: %{y}% (bieg %{customdata[0]} min)%{customdata[1]}<extra></extra>'
                 }], {
                     title: { text: 'Dryf tętna na długich biegach (Pa:HR)', x: 0 },
                     yaxis: { title: '% spadku tempo/HR w 2. połowie', range: [ymin, ymax] },
@@ -698,7 +699,8 @@ document.addEventListener('alpine:init', () => {
                 { id: 'chart-dec', title: 'Dryf tętna na długich biegach (Pa:HR)', how: [
                     'O ile w drugiej połowie biegu (≥40 min, bez rozgrzewki i marszu) spada stosunek tempa do tętna.',
                     '<b>&lt; 5%</b> – baza tlenowa wystarcza na taki czas, można wydłużać; <b>5–10%</b> – baza do budowy; <b>&gt; 10%</b> – za długo/za mocno na obecną formę (albo upał, odwodnienie, zmęczenie mięśni).',
-                    'Wartości ujemne: druga połowa łatwiejsza (np. z górki, wolniejszy start).'] },
+                    'Wartości ujemne: druga połowa łatwiejsza (np. z górki, wolniejszy start).',
+                    '<b>Szare</b> – wynik niepewny: postoje i marsz ponad 10% czasu albo trasa z różnym przewyższeniem w obu połowach. Nie liczą się do kafelka (mediana z ostatnich 6 tygodni).'] },
                 { id: 'chart-endurance', title: 'Obciążenie i forma (CTL / ATL / TSB)', how: [
                     '<b>CTL</b> – baza (średnie obciążenie ~42 dni), <b>ATL</b> – zmęczenie (~7 dni), <b>TSB</b> = wczorajsze CTL − ATL, czyli forma.',
                     'TSB: &lt; −25 duże zmęczenie, −25…−10 budowanie formy, −10…5 neutralnie, &gt; 5 świeżość. Słupki – Training Effect z zegarka. Obciążenie liczone z biegów, marszów, wędrówek i rowerka stacjonarnego.',
@@ -741,7 +743,7 @@ document.addEventListener('alpine:init', () => {
             add('Prognoza półmaratonu', k.own_hm, `${k.pace_hm ? k.pace_hm + ' min/km · ' : ''}Garmin: ${k.garmin_hm || '—'}`);
             add('VDOT (własny)', k.vdot, `${k.vdot_delta_28d != null ? s(k.vdot_delta_28d) + ' w 4 tyg. · ' : ''}VO₂max Garmin: ${k.vo2_garmin ?? '—'}`);
             add(`Tempo przy ${k.hr_ref} bpm`, k.pace_ref ? k.pace_ref + ' min/km' : null, k.pace_ref_delta_s_28d != null ? `${s(k.pace_ref_delta_s_28d)} s/km w 4 tyg. (ujemne = szybciej)` : '');
-            add('Dryf tętna (Pa:HR)', k.decoupling != null ? k.decoupling + '%' : null, `mediana z ${k.decoupling_n || 0} ost. biegów ≥40 min`);
+            add('Dryf tętna (Pa:HR)', k.decoupling != null ? k.decoupling + '%' : null, `mediana z ${k.decoupling_n || 0} ost. biegów ≥40 min (6 tyg.)`);
             add('CTL / TSB', k.ctl != null ? `${k.ctl} / ${s(k.tsb)}` : null, `${this.tsbText()}; przyrost CTL ${s(k.ramp)}/tydz.`);
             add('Tętno spoczynkowe', k.rhr_7d, `norma 60 dni: ${k.rhr_60d ?? '—'}${k.rhr_alert ? ' · ⚠ podwyższone ostatnie dni' : ''}`);
             add('HR spoczynkowe / max', `${this.debug.hr_rest} / ${this.debug.hr_max}`, k.hr_max_tanaka ? `HR max wiekowe ok. ${k.hr_max_tanaka}` : '');

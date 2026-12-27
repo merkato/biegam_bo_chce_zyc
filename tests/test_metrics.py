@@ -177,6 +177,45 @@ def test_steady_segments_recover_true_vdot_where_average_fails():
     assert M.vo2max_from_run(avg_sp, avg_hr, 48, 176) < 39
 
 
+def test_steady_segments_survive_gps_jitter():
+    # równe tempo, ale prędkość z GPS skacze ±15% co próbkę – to nie są zmiany tempa
+    det, _, _ = _real_run(40, walk=False)
+    for i, m in enumerate(det["activityDetailMetrics"]):
+        if m["metrics"][0] >= 600:
+            m["metrics"][2] *= 1.15 if i % 2 else 0.85
+    est, blocks = M.steady_vo2max(det, 48, 176)
+    assert est == pytest.approx(40, abs=0.5) and blocks >= 5
+
+
+def test_steady_window_slides_past_uneven_start():
+    # 10 min rozgrzewki, 2 min szarpanego tempa, potem 6 min równo: sztywna siatka 5 min nic nie znajdzie
+    det, _, _ = _real_run(40, minutes=18, walk=False, warmup=True)
+    for m in det["activityDetailMetrics"]:
+        t = m["metrics"][0]
+        if 600 <= t < 720:
+            m["metrics"][2] *= 1.4 if (t // 20) % 2 else 0.7
+    blocks = M.steady_blocks(det)
+    assert len(blocks) == 1 and blocks[0][2] >= 600    # okno przesunięte za szarpany początek
+
+
+def _hilly_run(minutes=60, climb_m=45, walk_every=None):
+    """Bieg pod górę w pierwszej połowie i z górki w drugiej (wysokość w strumieniu)."""
+    rows, half = [], minutes * 30
+    for t in range(0, minutes * 60, 2):
+        ele = 100 + climb_m * (t / half if t < half else (2 - t / half))
+        speed = 0.8 if walk_every and (t // 60) % walk_every == 0 else 2.8
+        rows.append([t, 135.0, speed, ele])
+    return _details(rows, ["sumDuration", "directHeartRate", "directSpeed", "directElevation"])
+
+
+def test_decoupling_issue_flags_stops_and_hilly_profile():
+    assert M.decoupling_issue(_hilly_run(climb_m=0)) is None
+    assert "profil trasy" in M.decoupling_issue(_hilly_run(climb_m=45))
+    assert "postoje" in M.decoupling_issue(_hilly_run(climb_m=0, walk_every=5))
+    assert M.decoupling_issue(_drift_run(5)) is None          # brak wysokości – ocena tylko z postojów
+    assert M.decoupling_issue(_drift_run(5, minutes=30)) is None
+
+
 def test_steady_segments_reject_intervals_and_short_runs():
     assert M.steady_vo2max(_real_run(40, intervals=True)[0], 48, 176) is None
     assert M.steady_vo2max(_real_run(40, minutes=12)[0], 48, 176) is None

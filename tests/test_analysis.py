@@ -25,6 +25,34 @@ def test_kpis_from_synthetic_data(analyze):
     assert j["debug"]["hr_rest"] == 49                # mediana 30 dni, odporna na skok
     assert j["debug"]["hr_max"] == 176                # skoki czujnika (215) pominięte
     assert k["vdot_seg"] > 0 and k["vdot_seg"] <= k["vdot_runs"]
+    assert k["hr_ref"] == 160                         # limit od lekarza ma pierwszeństwo
+    assert analyze(days=90).json()["kpi"]["hr_ref"] == 130   # 49 + 65% rezerwy = 131,6 → co 5 bpm
+
+
+def test_uncertain_and_old_drift_not_in_tile(analyze, monkeypatch):
+    import metrics
+    from conftest import settle
+    k = settle(analyze, days=90).json()["kpi"]
+    assert k["decoupling"] is not None
+    # starszy niż 6 tygodni zakres: biegi są na wykresie, ale nie w kafelku
+    import analysis
+    monkeypatch.setattr(analysis, "DECOUPLING_RECENT_DAYS", 10)   # krótsze okno: część biegów jest „stara”
+    j = analyze(days=60).json()
+    cutoff = str(TODAY - timedelta(days=10))
+    dec = j["fitness"]["decoupling"]
+    assert any(d["date"] <= cutoff for d in dec)
+    recent = [d["pct"] for d in dec if d["date"] > cutoff][-4:]
+    assert j["kpi"]["decoupling"] == pytest.approx(sorted(recent)[len(recent) // 2] if len(recent) % 2
+                                                   else sum(sorted(recent)[len(recent) // 2 - 1:len(recent) // 2 + 1]) / 2, abs=0.05)
+    # a w zakresie zakończonym 50 dni temu kafelek liczy się z 6 tygodni przed końcem zakresu
+    assert analyze(days=60, end_offset=50).json()["kpi"]["decoupling"] is not None
+    # wszystkie biegi niepewne: słupki zostają (z powodem), kafelek pusty
+    monkeypatch.setattr(metrics, "decoupling_issue", lambda det: "postoje i marsz: 20% czasu")
+    monkeypatch.setattr(metrics, "DERIVED_VERSION", metrics.DERIVED_VERSION + 1)
+    j = analyze(days=90).json()
+    dec = j["fitness"]["decoupling"]
+    assert dec and all(d["issue"] for d in dec)
+    assert j["kpi"]["decoupling"] is None
 
 
 def test_series_are_aligned(analyze):
