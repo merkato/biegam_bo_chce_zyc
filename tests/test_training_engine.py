@@ -203,6 +203,17 @@ def test_fourth_session_needs_permission_and_four_regular_weeks():
     assert n(4, 10, shifts={day(2): shift("night")}) == 3
 
 
+def test_week_with_single_run_does_not_lower_target():
+    log = lambda n, m: (day(n), E.DayLog(day(n), m, m, m))
+    logs = dict([log(-2, 70), log(-5, 30), log(-7, 50), log(-12, 30), log(-13, 45), log(-23, 20)])
+    total = lambda x: sum(s["total"] for s in E.plan_week(MON, MON, ctx("base", logs=x))["sessions"].values())
+    alone = {d: x for d, x in logs.items() if d != day(-23)}
+    assert total(logs) == total(alone)
+    assert 0.9 * 1.1 * (150 + 75) / 2 <= total(logs) <= 1.1 * (150 + 75) / 2
+    single = dict([log(-3, 40), log(-10, 40)])                       # same pojedyncze biegi: liczymy z nich
+    assert 0 < total(single) <= 44
+
+
 def test_done_long_run_is_not_planned_twice():
     logs = {**runs(), day(1): E.DayLog(day(1), 66, 66, 66)}
     plan = E.plan_week(MON, day(2), ctx("base", logs=logs))

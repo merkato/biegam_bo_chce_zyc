@@ -304,12 +304,10 @@ def _templates(ctx: Context, mon: date) -> tuple[list[dict], str]:
         n = ctx.ladder["step"]
         return [ladder_session(n)] * 3, f"Krok {n + 1} z {len(c.ladder)} powrotu ({ctx.ladder['why']})"
     b = c.base
-    weeks = []
-    for i in range(1, 7):
-        start = mon - timedelta(days=7 * i)
-        m = sum(x.run for j in range(7) if (x := ctx.logs.get(start + timedelta(days=j))))
-        if m > 0:
-            weeks.append(m)
+    by_week = [[x.run for j in range(7) if (x := ctx.logs.get(mon - timedelta(days=7 * i - j))) and x.run > 0]
+               for i in range(1, 7)]
+    # Pojedynczy bieg w tygodniu to przerwa, a nie zwykły tydzień – zaniżałby średnią po powrocie.
+    weeks = [sum(w) for w in by_week if len(w) >= b.min_week_runs] or [sum(w) for w in by_week if w]
     avg = mean(weeks[:3]) if weeks else 0
     longest = max((x.longest_run for d, x in ctx.logs.items() if 0 < (mon - d).days <= 30), default=0)
     fast = ctx.ramp is not None and ctx.ramp > b.max_ramp

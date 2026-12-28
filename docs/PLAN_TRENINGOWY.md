@@ -92,6 +92,7 @@ Tryb wybierasz ręcznie. Aplikacja może zaproponować zmianę, ale sama nigdy n
   a nie stosunek obciążenia tygodnia do poprzednich
   ([BJSM 2025](https://pmc.ncbi.nlm.nih.gov/articles/PMC12421110)). Badanie obserwacyjne, urazy zgłaszane samodzielnie.
 - Tydzień: najwyżej +10% względem średniej z 3 ostatnich **wykonanych** tygodni; co 4. tydzień −30%.
+  Wykonany = co najmniej 2 dni z biegiem w ostatnich 6 tygodniach; tydzień z jednym biegiem to przerwa i zaniżałby średnią.
   To ostrożna konwencja, a nie próg z badań.
 - Przyrost CTL > 5/tydz. (próg z dashboardu): następny tydzień bez wzrostu.
 - Dryf ≥5%: tylko spokojne biegi. Brak wiarygodnego dryfu traktujemy tak samo.

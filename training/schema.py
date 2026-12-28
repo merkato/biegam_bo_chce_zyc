@@ -36,6 +36,7 @@ class Hr(_Model):
 
 class Base(_Model):
     min_runs_28d: int
+    min_week_runs: int
     growth: float = Field(ge=1, le=1.1)
     light_every: int
     light_factor: float

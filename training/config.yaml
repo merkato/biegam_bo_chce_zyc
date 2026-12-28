@@ -27,6 +27,7 @@ done_share: 0.7             # wykonane = co najmniej tyle planowanego czasu
 
 base:
   min_runs_28d: 4           # mniej biegów = plan powrotu
+  min_week_runs: 2          # tydzień z mniejszą liczbą dni z biegiem nie wchodzi do średniej
   growth: 1.10              # najdłuższy bieg i tydzień
   light_every: 4
   light_factor: 0.7
