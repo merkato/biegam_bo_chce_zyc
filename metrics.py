@@ -310,8 +310,15 @@ def steady_vo2max(details: dict, hr_rest: float, hr_max: float, until_s: int | N
 
 # --- wyniki z jednego biegu, liczone raz i zapisywane w bazie ---------------
 
-DERIVED_VERSION = 3   # podbij po zmianie wzorów – wyniki przeliczą się same (v2: czas bloku; v3: okno przesuwane, niepewny dryf)
+DERIVED_VERSION = 4   # podbij po zmianie wzorów – wyniki przeliczą się same (v2: czas bloku; v3: okno przesuwane, niepewny dryf; v4: hr_secs)
 MMP_WINDOWS = (10, 30, 60, 300, 1200, 3600)
+
+
+def hr_seconds(details: dict) -> dict[str, int] | None:
+    """{tętno: ile sekund} – z tego liczymy czas ponad dowolnym limitem. None = brak tętna."""
+    df = streams_1hz(details, {"hr": ("directHeartRate",)}) if details else None
+    hr = df["hr"].dropna().round().astype(int) if df is not None else None
+    return {str(k): int(v) for k, v in hr.value_counts().sort_index().items()} if hr is not None and len(hr) else None
 
 
 def derive_run(details: dict) -> dict:
@@ -320,7 +327,8 @@ def derive_run(details: dict) -> dict:
     mmp = {str(w): round(float(p.rolling(w).mean().max()), 1) for w in MMP_WINDOWS if p is not None and len(p) >= w}
     return {"v": DERIVED_VERSION, "blocks": steady_blocks(details) if details else [],
             "decoupling": aerobic_decoupling(details) if details else None,
-            "dec_issue": decoupling_issue(details) if details else None, "mmp": mmp}
+            "dec_issue": decoupling_issue(details) if details else None, "mmp": mmp,
+            "hr_secs": hr_seconds(details)}
 
 
 def mmp_from_derived(derived_list) -> list[float | None]:

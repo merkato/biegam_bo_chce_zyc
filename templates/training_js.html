@@ -5,27 +5,109 @@ function trainingMixin() {
     return {
         tState: null, tBusy: false, tErr: '', tMsg: '',
         tForm: { hr_cap: '', hr_rest: '', hr_max: '' },
+        tPrefs: { places: [], d8: {}, d12: {} }, tWeek: { monday: '', days: [], place: '' },
+        tModes: { pause: ['Pauza', 'bez treningów'], return: ['Powrót', 'marsz, marszobieg, bieg'],
+                  base: ['Baza', 'spokojne biegi'], build: ['Rozwój', 'baza i jeden akcent'] },
 
         tApply(st) {
             this.tState = st;
             if (this.data) this.data.settings = st.settings;     // pasek u góry
             Object.keys(this.tForm).forEach(f => { this.tForm[f] = st.settings[f] ?? ''; });
         },
+        tFillPrefs() {
+            const p = JSON.parse(JSON.stringify(this.tState.prefs)), h = (x) => x || { start: '', end: '' };
+            this.tPrefs = { ...p, earliest: p.earliest || '', sleep: p.sleep || '', d8: h(p.d8), d12: h(p.d12) };
+        },
 
         async tRun(fn) {
             this.tBusy = true; this.tErr = ''; this.tMsg = '';
-            try { await fn(); } catch (e) { this.tErr = e.message; } finally { this.tBusy = false; }
+            try { await fn(); } catch (e) { this.tErr = e.message; window.scrollTo(0, 0); } finally { this.tBusy = false; }
         },
 
-        tLoad() { return this.tRun(async () => this.tApply(await this.nApi('/api/training/state'))); },
+        tLoad() {
+            return this.tRun(async () => {
+                this.tApply(await this.nApi('/api/training/state'));
+                this.tFillPrefs(); this.tEditWeek((this.tState.schedule.find(w => !w.week) || this.tState.schedule[0]).monday);
+            });
+        },
 
+        // --- karta „Dziś” ---
+        tTitle() {
+            const c = this.tState.card, name = c.session && c.session.name;
+            return { pause: 'Plan w pauzie', alarm: 'Bez treningu', no_schedule: 'Brak grafiku', rest: 'Odpoczynek',
+                     optional: 'Odpoczynek albo spacer', done: 'Zrobione', active: 'Zrobione: dziś był ruch' }[c.status] || name;
+        },
+        tCardClass() { return { alarm: 'alert', walk: 'warn', done: 'good', active: 'good', train: 'good' }[this.tState.card.status] || ''; },
+        tWindow(w) {
+            if (!w) return '';
+            if (w.when === 'day') return `Koniec do ${w.to}.`;
+            return (w.when === 'morning' ? 'Rano ' : 'Po pracy ') + (w.to ? `${w.from}–${w.to}.` : `od ${w.from}.`);
+        },
+        tTomorrow() {
+            const t = this.tState.tomorrow;
+            if (!t) return '';
+            if (t.no_schedule) return 'Jutro: wpisz grafik na nowy tydzień.';
+            return 'Jutro: ' + (t.session ? `${t.session.name}. ${this.tWindow(t.session.window)}` : 'odpoczynek.');
+        },
+        tStatus(d) {
+            const min = d.minutes ? ` (${d.minutes} min)` : '';
+            return { done: '✓ zrobione' + min, active: '✓ ruch' + min, extra: '✓' + min, missed: 'nieodbyty', planned: '' }[d.status] || '';
+        },
+        tFresh() {
+            const l = this.tState.fitness.last;
+            return `Dane z Garmina: tętno spoczynkowe ${this.fmtDay(l.rhr) || 'brak'}, HRV ${this.fmtDay(l.hrv) || 'brak'}. Odświeża je analiza na dashboardzie.`;
+        },
+        tDay(change) {
+            const a = { feeling: this.tState.answers.feeling ?? null, minutes: this.tState.answers.minutes ?? null, ...change };
+            return this.tRun(async () => { this.tApply(await this.nApi('/api/training/day', a)); this.tFillPrefs(); });
+        },
+        tAlarm() {
+            if (confirm('Zgłosić niepokojące objawy? Plan przejdzie w pauzę.')) return this.tDay({ feeling: 'alarm' });
+        },
+        tMove(to) { if (to) return this.tRun(async () => { this.tApply(await this.nApi('/api/training/move', { to })); this.tMsg = 'Przełożone na ' + this.fmtDay(to) + '.'; }); },
+        tReplan() { return this.tRun(async () => { this.tApply(await this.nApi('/api/training/plan')); this.tMsg = 'Plan ułożony od nowa.'; }); },
+
+        // --- grafik ---
+        tScheduleNote() { return this.tState.schedule[0].week ? '' : 'brak wpisu na ten tydzień'; },
+        tFrom(w) { return { days: w.days.map(d => ({ shift: d.shift, start: d.start || '', end: d.end || '' })), place: w.place || '' }; },
+        tEditWeek(monday) {
+            const s = this.tState.schedule.find(w => w.monday === monday);
+            const empty = { days: Array.from({ length: 7 }, () => ({ shift: '' })), place: '' };
+            this.tWeek = { monday, ...this.tFrom(s.week || empty) };
+        },
+        tPrevWeek() {
+            const i = this.tState.schedule.findIndex(w => w.monday === this.tWeek.monday);
+            return i > 0 ? this.tState.schedule[i - 1].week : this.tState.previous;
+        },
+        tCopyWeek() { this.tWeek = { monday: this.tWeek.monday, ...this.tFrom(this.tPrevWeek()) }; },
+        tRestFree() { this.tWeek.days.forEach(d => { if (!d.shift) d.shift = 'free'; }); },
+        tSaveWeek() {
+            const w = this.tWeek, days = w.days.map(d => d.shift === 'night' ? { shift: d.shift, start: d.start, end: d.end } : { shift: d.shift });
+            return this.tRun(async () => {
+                this.tApply(await this.nApi('/api/training/week', { monday: w.monday, week: { days, place: w.place || null } }));
+                this.tMsg = 'Grafik zapisany.';
+            });
+        },
+
+        // --- ustawienia ---
+        tSavePrefs() {
+            const p = JSON.parse(JSON.stringify(this.tPrefs)), hours = (h) => h.start || h.end ? h : null;
+            if (this.tState.prefs.mode === 'pause' && p.mode !== 'pause'
+                && !confirm('Czy lekarz zgodził się na powrót do treningu?')) return;
+            return this.tRun(async () => {
+                this.tApply(await this.nApi('/api/training/prefs', { ...p, earliest: p.earliest || null, sleep: p.sleep || null,
+                    commute_min: Number(p.commute_min || 0), d8: hours(p.d8), d12: hours(p.d12) }));
+                this.tFillPrefs();
+                this.tMsg = 'Ustawienia zapisane.';
+            });
+        },
         tSave() {
             const v = (f) => this.tForm[f] === '' || this.tForm[f] == null ? null : Number(this.tForm[f]);
             const old = this.tState.settings.hr_cap;
             if (old && v('hr_cap') == null && !confirm(`Usunąć limit tętna ${old}?`)) { this.tForm.hr_cap = old; return; }
             return this.tRun(async () => {
                 this.tApply(await this.nApi('/api/training/settings', { hr_cap: v('hr_cap'), hr_rest: v('hr_rest'), hr_max: v('hr_max') }));
-                this.tMsg = 'Zapisano.';
+                this.tMsg = 'Zapisano. Dashboard przeliczy się przy następnej analizie.';
             });
         },
     };

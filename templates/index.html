@@ -121,6 +121,14 @@
         .n-pantry-item { display: flex; justify-content: space-between; gap: 6px; border-bottom: 1px dotted #ddd; padding: 2px 0; }
         .n-pantry-item input { width: 70px; }
         .n-ready { margin-top: 10px; border-top: 1px solid #eee; padding-top: 6px; } .n-ready h4 { margin: 0 0 4px; }
+        .t-today { margin-bottom: 16px; } .t-today .n-warn { margin-top: 8px; } .t-steps { margin-top: 8px; font-size: 1.05em; line-height: 1.5; }
+        .t-ask { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; margin-top: 16px; border-top: 1px solid #eef0f3; padding-top: 12px; }
+        .t-alarm { display: inline-block; margin-top: 8px; font-size: .85em; color: #d62728; } .t-note { font-size: .88em; color: #555; margin: 6px 0; }
+        .t-shift { display: grid; grid-template-columns: 80px minmax(130px, 200px) auto; gap: 8px; align-items: center; } .t-shift select { margin-top: 3px; }
+        .t-night { display: flex; gap: 4px; align-items: center; } .t-night input { min-width: 0; padding: 7px; }
+        @media (max-width: 600px) { .t-shift { grid-template-columns: 74px 1fr; } .t-shift .t-night { grid-column: 2; } }
+        .t-btns { display: flex; flex-wrap: wrap; gap: 8px; } .t-btns button { width: auto; } button.t-alt { background: #dfe7f0; color: #2c3e50; }
+        .t-place { display: flex; gap: 10px; align-items: center; max-width: 460px; }
         .n-pantry-add { display: grid; grid-template-columns: minmax(0, 320px) 90px auto; gap: 8px; align-items: center; justify-content: start; } .n-pantry-item.empty { color: #b45309; }
         .n-receipt { margin-top: 10px; border-top: 1px solid #eee; padding-top: 6px; } .n-receipt h4 { margin: 0 0 4px; }
         .n-rcpt { border-collapse: collapse; font-size: .85em; margin: 6px 0; } .n-rcpt td, .n-rcpt th { border-bottom: 1px solid #eee; padding: 3px 6px; text-align: left; vertical-align: top; }

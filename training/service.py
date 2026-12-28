@@ -1,12 +1,19 @@
-"""Ustawienia treningowe po stronie serwera: limit tętna, HR spoczynkowe i HR max.
+"""Logika zakładki „Trening”: ustawienia, grafik tygodnia, plan i karta „Dziś”.
 
-Zasada: puste pole w formularzu analizy nigdy niczego nie kasuje – inaczej logowanie
+Reguły są w `engine.py` (czyste funkcje); tutaj tylko odczyt bazy, zapis i składanie
+odpowiedzi. Żadnych zapytań do Garmina.
+
+Limity tętna: puste pole w formularzu analizy nigdy niczego nie kasuje – inaczej logowanie
 z nowego telefonu po cichu usunęłoby limit od lekarza. Kasuje tylko zakładka „Trening”.
 """
-from datetime import date
+from datetime import date, timedelta
 
+import analysis
 import fitness
 import store
+
+from . import engine
+from .schema import Prefs, Week, config
 
 SETTINGS_META = "training_settings"
 FIELDS = {                       # pole: (min, max, nazwa w komunikatach)
@@ -53,6 +60,272 @@ def merge(email: str, given: dict, only_missing: bool = False) -> dict:
     return save(email, new) if new != old else old
 
 
+# --- ustawienia planu i grafik ---------------------------------------------------
+
+PREFS_META = "training_prefs"
+HISTORY_DAYS = 26 * 7            # tyle wstecz odtwarzamy drabinę i regularność
+WEEKS_AHEAD = 4                  # tyle tygodni grafiku można wpisać na ekranie
+
+
+def load_prefs(email: str) -> Prefs:
+    return Prefs.model_validate(store.get_meta(email, PREFS_META) or {})
+
+
+def save_prefs(email: str, today: date, prefs: Prefs) -> None:
+    old = load_prefs(email)
+    store.set_meta(email, PREFS_META, prefs.model_dump())
+    if prefs != old and prefs.mode != "pause":
+        replan(email, today, strict=False)
+
+
+def save_week(email: str, today: date, mon: date, week: Week) -> None:
+    this = engine.monday(today)
+    if mon.weekday() != 0:
+        raise ValueError("Tydzień zaczyna się w poniedziałek.")
+    if not this - timedelta(days=7) <= mon <= this + timedelta(days=7 * 12):
+        raise ValueError("Grafik można wpisać od poprzedniego tygodnia do 12 tygodni naprzód.")
+    if week.place and week.place not in {p.name for p in load_prefs(email).places}:
+        raise ValueError("Nieznane miejsce – dodaj je najpierw w ustawieniach.")
+    store.save_training("training_weeks", email, mon.isoformat(), week.model_dump())
+    if mon <= this and load_prefs(email).mode != "pause":
+        replan(email, today, strict=False)
+
+
+# --- dane dla silnika ---------------------------------------------------------------
+
+def _over_cap(acts: list[dict], cap: int | None, derived: dict[int, dict]) -> bool | None:
+    """Czy limit był przekroczony przez co najmniej minutę. None = był, ale nie wiadomo, jak długo."""
+    if not cap:
+        return False
+    unknown = False
+    for a in acts:
+        if (a.get("maxHR") or 0) <= cap:
+            continue
+        secs = (derived.get(a.get("activityId")) or {}).get("hr_secs")
+        if secs is None:
+            unknown = True
+        elif sum(n for hr, n in secs.items() if int(hr) > cap) >= config().hr.over_cap_s:
+            return True
+    return None if unknown else False
+
+
+def day_logs(email: str, start: date, end: date, cap: int | None) -> dict[date, engine.DayLog]:
+    by_day: dict[date, list[dict]] = {}
+    for a in store.load_activities(email, start.isoformat(), end.isoformat()):
+        if (a.get("activityType") or {}).get("typeKey") in analysis.LOAD_TYPES:
+            by_day.setdefault(date.fromisoformat(str(a["startTimeLocal"])[:10]), []).append(a)
+    over = [a["activityId"] for acts in by_day.values() for a in acts if cap and (a.get("maxHR") or 0) > cap]
+    derived = store.load_derived(email, over) if over else {}
+    out = {}
+    for d, acts in by_day.items():
+        mins = lambda a: (a.get("duration") or 0) / 60
+        runs = [mins(a) for a in acts if a["activityType"]["typeKey"] in analysis.RUN_TYPES]
+        out[d] = engine.DayLog(d, sum(map(mins, acts)), sum(runs), max(runs, default=0), _over_cap(acts, cap, derived))
+    return out
+
+
+class _Data:
+    """Jednorazowy odczyt bazy na potrzeby jednego żądania."""
+
+    def __init__(self, email: str, today: date):
+        self.email, self.today, self.mon = email, today, engine.monday(today)
+        self.limits, self.prefs = load(email), load_prefs(email)
+        self.fit = fitness.fitness_state(email, today, self.limits)
+        since, until = self.mon - timedelta(days=HISTORY_DAYS), self.mon + timedelta(days=7 * 13)
+        read = lambda table: store.load_training(table, email, since.isoformat(), until.isoformat())
+        self.weeks = read("training_weeks")
+        self.plans = {k: p for k, p in read("training_plans").items() if p.get("v") == engine.PLAN_VERSION}
+        self.days = read("training_days")
+        self.logs = day_logs(email, since, today, self.limits["hr_cap"])
+        self.shifts = {date.fromisoformat(m) + timedelta(days=i): s
+                       for m, w in self.weeks.items() for i, s in enumerate(w["days"])}
+        self.mode, self.mode_note = engine.effective_mode(
+            self.prefs, self.logs, today, self.limits["hr_cap"], self.fit["kpi"].get("decoupling"))
+        self.feeling = (self.days.get(today.isoformat()) or {}).get("feeling")
+        self.yellow, self.notes = engine.signals(self.fit, self.feeling, today)
+
+    def sessions(self) -> dict[date, dict]:
+        return {date.fromisoformat(d): s for p in self.plans.values() for d, s in p["sessions"].items()}
+
+    def bad_days(self) -> set[date]:
+        return {date.fromisoformat(d) for d, x in self.days.items() if x.get("feeling") in ("bad", "alarm")}
+
+    def ladder(self) -> dict:
+        return engine.ladder_state(self.sessions(), self.logs, self.bad_days(), self.today)
+
+    def trained(self) -> set[date]:
+        """Dni z biegiem albo z wykonanym treningiem z planu."""
+        sessions = self.sessions()
+        return {d for d, x in self.logs.items()
+                if x.run > 0 or (d in sessions and engine.is_done(sessions[d], x))}
+
+    def context(self, mon: date, extra: set[date] = frozenset()) -> engine.Context:
+        before = [self.plans.get((mon - timedelta(days=7 * i)).isoformat())
+                  for i in range(1, config().base.light_every)]
+        light = all(p and p["mode"] in ("base", "build") and not p["light"] for p in before)
+        return engine.Context(mode=self.mode, prefs=self.prefs, shifts=self.shifts, logs=self.logs, ladder=self.ladder(),
+                              trained=self.trained() | set(extra), ramp=self.fit["kpi"].get("ramp"),
+                              yellow=len(self.yellow), light=light and self.mode in ("base", "build"))
+
+
+def _build(data: _Data) -> dict:
+    """Układa bieżący tydzień od dziś; dni wcześniejsze zostają takie, jakie były."""
+    key = data.mon.isoformat()
+    old = data.plans.get(key) or {"sessions": {}}
+    today = data.today.isoformat()
+    past = {d: s for d, s in old["sessions"].items()
+            if d < today or (d == today and data.today in data.trained())}
+    plan = engine.plan_week(data.mon, data.today, data.context(data.mon))
+    plan["sessions"] = {**past, **{d: s for d, s in plan["sessions"].items() if d not in past}}
+    store.save_training("training_plans", data.email, key, plan)
+    data.plans[key] = plan
+    return plan
+
+
+def replan(email: str, today: date, strict: bool = True) -> None:
+    """Ułóż tydzień od nowa. `strict`: błąd, gdy się nie da (kliknięcie użytkownika)."""
+    data = _Data(email, today)
+    if data.mode == "pause" or data.mon.isoformat() not in data.weeks:
+        if strict:
+            raise ValueError("Plan jest w trybie Pauza." if data.mode == "pause" else "Najpierw wpisz grafik na ten tydzień.")
+        return
+    _build(data)
+
+
+# --- karta „Dziś” ---------------------------------------------------------------------
+
+def save_day(email: str, today: date, feeling: str | None, minutes: int | None) -> None:
+    store.save_training("training_days", email, today.isoformat(), {"feeling": feeling, "minutes": minutes})
+    if feeling == "alarm":                      # wyjście z pauzy tylko ręcznie, w ustawieniach
+        store.set_meta(email, PREFS_META, load_prefs(email).model_copy(update={"mode": "pause"}).model_dump())
+
+
+def move(email: str, today: date, to: date) -> None:
+    data = _Data(email, today)
+    plan = data.plans.get(data.mon.isoformat())
+    if data.mode == "pause" or not plan:
+        raise ValueError("Nie ma planu na ten tydzień.")
+    options = engine.move_options(plan, today, today, data.context(data.mon))
+    if to not in options:
+        raise ValueError("Na ten dzień nie da się przełożyć treningu.")
+    del plan["sessions"][today.isoformat()]
+    plan["sessions"] = dict(sorted({**plan["sessions"], to.isoformat(): options[to]}.items()))
+    store.save_training("training_plans", email, data.mon.isoformat(), plan)
+
+
+def _dark(d: date, win: dict | None) -> bool:
+    """Bez położenia nie znamy zachodu słońca, więc ostrożnie: w półroczu zimowym szerzej."""
+    if not win or not (win["from"] or win["to"]):
+        return False
+    winter = d.month >= 10 or d.month <= 3
+    if win["when"] == "morning":
+        return win["from"] < ("07:30" if winter else "05:00")
+    return win["when"] == "evening" and (win["to"] or "23:59") > ("16:00" if winter else "20:30")
+
+
+def _show(data: _Data, d: date, s: dict | None, window: dict | None = None) -> dict | None:
+    """Trening do pokazania: opis i granica tętna liczone teraz, więc zawsze z aktualnym limitem."""
+    if not s:
+        return None
+    return {**{k: s[k] for k in ("kind", "name", "total", "run_min", "step")}, "text": engine.describe(s),
+            "hr_max": engine.hr_ceiling(s["kind"], data.limits["hr_cap"], data.fit["hr_rest"], data.fit["hr_max"]),
+            "window": window, "dark": _dark(d, window)}
+
+
+def _place(data: _Data, d: date) -> dict | None:
+    name = (data.weeks.get(engine.monday(d).isoformat()) or {}).get("place")
+    return next((p.model_dump() for p in data.prefs.places if p.name == name), None)
+
+
+def _today(data: _Data, plan: dict | None) -> dict:
+    d = data.today
+    if data.prefs.mode == "pause":
+        status = "alarm" if data.feeling == "alarm" else "pause"
+        return {"status": status, "session": None, "planned": None, "eased": [], "why": "", "warnings": [],
+                "short": None, "move_to": []}
+    if plan is None:
+        return {"status": "no_schedule", "session": None, "planned": None, "eased": [],
+                "why": "Wpisz grafik na ten tydzień, a ułożę plan.", "warnings": [], "short": None, "move_to": []}
+    planned, kind = plan["sessions"].get(d.isoformat()), engine.day_kind(d, data.shifts)
+    res = engine.decide(planned, kind, data.yellow, data.feeling,
+                        (data.days.get(d.isoformat()) or {}).get("minutes"), data.ladder()["step"])
+    log = data.logs.get(d)
+    done = engine.is_done(res["session"] or planned, log) if planned else ("done" if d in data.trained() else None)
+    if done and res["status"] not in ("alarm", "rest"):
+        res["status"] = done
+    elif done and not planned:
+        res["status"] = done
+    window = planned.get("window") if planned else None
+    shown, warnings = _show(data, d, res["session"], window), []
+    if res["status"] in ("train", "walk"):
+        warnings += data.notes
+    place = _place(data, d)
+    if shown and res["status"] == "train":
+        if shown["dark"]:
+            warnings.append("Po zmroku: oświetlona, znana trasa, czołówka i odblaski.")
+        if place and place["hilly"]:
+            warnings.append("W górach po zmroku nie biegaj w terenie: tylko oświetlona droga, choćby marszem." if shown["dark"]
+                            else "W górach pilnuj tętna, nie tempa; pod górę marsz.")
+    if log and log.over_cap is not False:
+        warnings.append("Dziś tętno przekroczyło limit" + (" (nie wiem, na jak długo)." if log.over_cap is None else "."))
+    if res["status"] == "train" and not res["why"]:
+        res["why"] = plan["why"] + "."
+    active = res["status"] in ("train", "walk")
+    options = engine.move_options(plan, d, d, data.context(data.mon)) if planned and not done else {}
+    return {**res, "session": shown, "planned": _show(data, d, planned), "warnings": warnings,
+            "kind": engine.DAY_LABELS[kind],
+            "short": _show(data, d, engine.walk(20)) if active and shown["total"] > 20 else None,
+            "move_to": [x.isoformat() for x in sorted(options)]}
+
+
+def _tomorrow(data: _Data, plan: dict | None) -> dict | None:
+    """Podgląd jutra. Poniedziałek liczymy na próbę – zapisze się dopiero, gdy tydzień się zacznie."""
+    d = data.today + timedelta(days=1)
+    if plan is None:
+        return None
+    if d.weekday() == 0:
+        if d.isoformat() not in data.weeks:
+            return {"date": d.isoformat(), "session": None, "no_schedule": True}
+        planned_today = {data.today} if data.today.isoformat() in plan["sessions"] else set()
+        s = engine.plan_week(d, d, data.context(d, planned_today))["sessions"].get(d.isoformat())
+    else:
+        s = plan["sessions"].get(d.isoformat())
+    return {"date": d.isoformat(), "session": _show(data, d, s, s and s["window"]), "no_schedule": False}
+
+
+def _week_view(data: _Data, plan: dict | None) -> list[dict]:
+    out, trained = [], data.trained()
+    for i in range(7):
+        d = data.mon + timedelta(days=i)
+        s, log = (plan or {"sessions": {}})["sessions"].get(d.isoformat()), data.logs.get(d)
+        status = engine.is_done(s, log) if s else ("extra" if d in trained else None)
+        out.append({"date": d.isoformat(), "kind": engine.DAY_LABELS[engine.day_kind(d, data.shifts)] if d in data.shifts else None,
+                    "session": _show(data, d, s, s and s["window"]),
+                    "status": status or ("missed" if s and d < data.today else "planned" if s else None),
+                    "minutes": round(log.total) if log else None})
+    return out
+
+
 def state(email: str, today: date) -> dict:
-    settings = load(email)
-    return {"settings": settings, "fitness": fitness.fitness_state(email, today, settings)}
+    data = _Data(email, today)
+    key, plan = data.mon.isoformat(), None
+    if data.mode != "pause" and key in data.weeks:
+        plan = data.plans.get(key)
+        if plan is None or engine.MODES.index(data.mode) < engine.MODES.index(plan["mode"]):
+            plan = _build(data)                  # nowy tydzień albo tryb złagodniał (np. przerwa w bieganiu)
+    ladder = data.ladder()
+    suggest = None
+    if data.prefs.mode == "return" and ladder["completed"]:
+        suggest = "Drabina powrotu ukończona. Możesz przejść na tryb Baza."
+    mondays = [data.mon + timedelta(days=7 * i) for i in range(WEEKS_AHEAD)]
+    return {
+        "today": today.isoformat(), "settings": data.limits, "fitness": data.fit,
+        "prefs": data.prefs.model_dump(),
+        "mode": {"chosen": data.prefs.mode, "effective": data.mode, "note": data.mode_note, "suggest": suggest},
+        "ladder": {**ladder, "steps": len(config().ladder)} if data.mode == "return" else None,
+        "answers": data.days.get(today.isoformat()) or {"feeling": None, "minutes": None},
+        "card": _today(data, plan), "tomorrow": _tomorrow(data, plan),
+        "week": {"monday": key, "why": plan["why"] if plan else None, "days": _week_view(data, plan)},
+        "schedule": [{"monday": m.isoformat(), "week": data.weeks.get(m.isoformat())} for m in mondays],
+        "previous": data.weeks.get((data.mon - timedelta(days=7)).isoformat()),
+    }

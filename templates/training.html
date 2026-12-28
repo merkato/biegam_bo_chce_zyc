@@ -1,16 +1,152 @@
 <!-- Zakładka „Trening”: dołączana do index.html (Jinja include), stan w trainingMixin() -->
 <div class="card n-err" x-show="tErr" x-text="tErr"></div>
-<div class="card" x-show="!tState && !tErr"><p>🔄 Wczytuję ustawienia…</p></div>
+<div class="card" x-show="!tState && !tErr"><p>🔄 Wczytuję plan…</p></div>
 
 <template x-if="tState">
 <div>
     <div class="n-msg" x-show="tMsg" x-text="tMsg" @click="tMsg=''"></div>
-    <div class="card" style="max-width: 800px;">
-        <h2 class="n-h">Tętno</h2>
-        <p style="font-size: .9em; color: #555; margin-top: 0;">
-            Te wartości są zapisane na serwerze i obowiązują po zalogowaniu z każdego urządzenia.
-            Puste pole przy logowaniu niczego tu nie zmienia – usunąć wartość można tylko tutaj.
-        </p>
+    <div class="n-warn" x-show="tState.mode.note" x-text="tState.mode.note"></div>
+    <div class="n-msg" x-show="tState.mode.suggest" x-text="tState.mode.suggest"></div>
+
+    <!-- DZIŚ -->
+    <div class="card kpi t-today" :class="tCardClass()">
+        <h3>Dziś · <span x-text="fmtDay(tState.today)"></span><span x-show="tState.card.kind" x-text="' · ' + tState.card.kind"></span></h3>
+        <div class="big" x-text="tTitle()"></div>
+        <template x-if="tState.card.session">
+            <div>
+                <div class="t-steps" x-text="tState.card.session.text"></div>
+                <div class="sub">Tętno do <b x-text="tState.card.session.hr_max"></b> i swobodna rozmowa pełnymi zdaniami.
+                    <span x-text="tWindow(tState.card.session.window)"></span></div>
+            </div>
+        </template>
+        <div class="sub" x-show="tState.card.why" x-text="tState.card.why"></div>
+        <template x-for="e in tState.card.eased" :key="e"><div class="n-warn" x-text="'Złagodzone: ' + e"></div></template>
+        <template x-for="w in tState.card.warnings" :key="w"><div class="n-hint" x-text="w"></div></template>
+        <template x-if="tState.card.status === 'alarm'">
+            <div class="n-warn"><b>Przerwij wysiłek i skontaktuj się z lekarzem.</b> Ból w klatce, omdlenie, duszność w spoczynku
+                lub nagłe pogorszenie: dzwoń pod 112. Plan jest w pauzie, dopóki sam nie zmienisz trybu.</div>
+        </template>
+        <div class="sub" x-show="tState.card.short" x-text="'Gorszy dzień? Wystarczy 20 min marszu.'"></div>
+        <div class="sub" x-show="tState.tomorrow" x-text="tTomorrow()"></div>
+
+        <div class="t-ask" x-show="tState.prefs.mode !== 'pause'">
+            <div>
+                <label>Jak się czujesz?</label>
+                <div class="n-seg">
+                    <template x-for="f in [['good','Dobrze'],['soso','Tak sobie'],['bad','Źle']]" :key="f[0]">
+                        <button type="button" :class="{on: tState.answers.feeling === f[0]}" :disabled="tBusy" x-text="f[1]"
+                                @click="tDay({feeling: tState.answers.feeling === f[0] ? null : f[0]})"></button>
+                    </template>
+                </div>
+                <a href="#" class="t-alarm" @click.prevent="tAlarm()">Ból w klatce, omdlenie, duszność, kołatanie serca</a>
+            </div>
+            <div x-show="tState.card.planned">
+                <label for="t-min">Ile masz dziś czasu?</label>
+                <select id="t-min" :disabled="tBusy" @change="tDay({minutes: $event.target.value === '' ? null : Number($event.target.value)})">
+                    <option value="" :selected="tState.answers.minutes == null">tyle, ile trzeba</option>
+                    <template x-for="m in [0, 10, 15, 20, 25, 30, 40, 50]" :key="m">
+                        <option :value="m" :selected="tState.answers.minutes === m" x-text="m ? m + ' min' : 'wcale'"></option></template>
+                </select>
+            </div>
+            <div x-show="tState.card.move_to.length">
+                <label for="t-move">Przełóż na</label>
+                <select id="t-move" :disabled="tBusy" @change="tMove($event.target.value)">
+                    <option value="">bez zmian</option>
+                    <template x-for="d in tState.card.move_to" :key="d"><option :value="d" x-text="fmtDay(d)"></option></template>
+                </select>
+            </div>
+        </div>
+    </div>
+
+    <!-- TYDZIEŃ -->
+    <div class="card n-sec" x-show="tState.week.why">
+        <div class="n-head"><h2 class="n-h">Ten tydzień</h2>
+            <div class="n-actions"><a href="#" @click.prevent="tReplan()">Ułóż od nowa</a></div></div>
+        <p class="t-note" x-text="tState.week.why + '.'"></p>
+        <div class="n-scroll"><table class="n-days-tbl">
+            <template x-for="d in tState.week.days" :key="d.date">
+                <tr :class="{today: d.date === tState.today}">
+                    <td><b x-text="fmtDay(d.date)"></b><br><small x-text="d.kind || ''"></small></td>
+                    <td><template x-if="d.session"><div><b x-text="d.session.name"></b><br><small x-text="d.session.text"></small>
+                            <small x-show="d.session.window" x-text="' · ' + tWindow(d.session.window)"></small></div></template>
+                        <span x-show="!d.session" x-text="d.status === 'extra' ? 'ruch poza planem' : 'odpoczynek'" style="color: #7f8c8d;"></span></td>
+                    <td x-text="tStatus(d)"></td>
+                </tr>
+            </template>
+        </table></div>
+    </div>
+
+    <!-- GRAFIK -->
+    <details class="card n-sec" :open="tState.prefs.mode !== 'pause' && !tState.week.why">
+        <summary><b>Grafik pracy</b> <small x-text="tScheduleNote()"></small></summary>
+        <form @submit.prevent="tSaveWeek()">
+            <div class="n-seg" style="flex-wrap: wrap; margin: 8px 0;">
+                <template x-for="w in tState.schedule" :key="w.monday">
+                    <button type="button" style="width: auto;" :class="{on: tWeek.monday === w.monday}" @click="tEditWeek(w.monday)"
+                            x-text="(w.week ? '✓ ' : '') + 'od ' + fmtDay(w.monday)"></button>
+                </template>
+            </div>
+            <template x-for="(d, i) in tWeek.days" :key="tWeek.monday + i">
+                <div class="t-shift">
+                    <span x-text="fmtDay(nAddDays(tWeek.monday, i))"></span>
+                    <select x-model="d.shift" required :aria-label="'Zmiana ' + fmtDay(nAddDays(tWeek.monday, i))">
+                        <option value="">wybierz…</option><option value="free">wolne</option><option value="d8">dzienna 8 h</option>
+                        <option value="d12">dzienna 12 h</option><option value="night">nocna</option>
+                    </select>
+                    <template x-if="d.shift === 'night'"><span class="t-night">
+                        <input type="time" x-model="d.start" required aria-label="Początek nocnej"> – <input type="time" x-model="d.end" required aria-label="Koniec nocnej"></span></template>
+                </div>
+            </template>
+            <div x-show="tState.prefs.places.length" style="max-width: 320px; margin-top: 8px;">
+                <label for="t-place">Miejsce w tym tygodniu</label>
+                <select id="t-place" x-model="tWeek.place"><option value="">nie podano</option>
+                    <template x-for="p in tState.prefs.places" :key="p.name"><option :value="p.name" :selected="tWeek.place === p.name" x-text="p.name + (p.hilly ? ' (góry)' : '')"></option></template>
+                </select>
+            </div>
+            <p class="t-note">Nocną wpisz w dniu, w którym się zaczyna. Zmiana grafiku układa resztę bieżącego tygodnia od nowa.</p>
+            <div class="t-btns">
+                <button type="submit" :disabled="tBusy">Zapisz tydzień</button>
+                <button type="button" class="t-alt" @click="tRestFree()">Pozostałe dni: wolne</button>
+                <button type="button" class="t-alt" x-show="tPrevWeek()" @click="tCopyWeek()">Skopiuj poprzedni tydzień</button>
+            </div>
+        </form>
+    </details>
+
+    <!-- USTAWIENIA PLANU -->
+    <details class="card n-sec" :open="tState.prefs.mode === 'pause'">
+        <summary><b>Ustawienia planu</b> <small x-text="'tryb: ' + tModes[tState.prefs.mode][0]"></small></summary>
+        <form @submit.prevent="tSavePrefs()">
+            <label for="t-mode">Tryb</label>
+            <select id="t-mode" x-model="tPrefs.mode"><template x-for="(m, k) in tModes" :key="k">
+                <option :value="k" :selected="tPrefs.mode === k" x-text="m[0] + ' – ' + m[1]"></option></template></select>
+            <div class="n-gen" style="margin-top: 12px;">
+                <div><label for="t-n">Treningi w tygodniu</label>
+                    <select id="t-n" x-model.number="tPrefs.max_sessions"><option value="3">3</option><option value="4">3, z czasem 4</option></select></div>
+                <div><label for="t-prefer">Wolę trenować</label>
+                    <select id="t-prefer" x-model="tPrefs.prefer"><option value="evening">po pracy</option><option value="morning">rano przed pracą</option></select></div>
+                <div><label for="t-early">Rano najwcześniej od</label><input id="t-early" type="time" x-model="tPrefs.earliest"></div>
+                <div><label for="t-sleep">Kładę się spać o</label><input id="t-sleep" type="time" x-model="tPrefs.sleep"></div>
+                <div><label for="t-comm">Dojazd do pracy (min)</label><input id="t-comm" type="number" min="0" max="180" x-model="tPrefs.commute_min"></div>
+                <div><label>Zmiana 8 h</label><span class="t-night"><input type="time" x-model="tPrefs.d8.start" aria-label="Początek 8 h"> – <input type="time" x-model="tPrefs.d8.end" aria-label="Koniec 8 h"></span></div>
+                <div><label>Zmiana 12 h</label><span class="t-night"><input type="time" x-model="tPrefs.d12.start" aria-label="Początek 12 h"> – <input type="time" x-model="tPrefs.d12.end" aria-label="Koniec 12 h"></span></div>
+            </div>
+            <label class="n-check" x-show="tPrefs.mode === 'build'"><input type="checkbox" x-model="tPrefs.accent_ok">
+                Lekarz zgodził się na mocniejsze odcinki mimo limitu tętna</label>
+            <label>Miejsca</label>
+            <template x-for="(p, i) in tPrefs.places" :key="i">
+                <div class="t-place"><input type="text" maxlength="40" required x-model="p.name" placeholder="nazwa" aria-label="Nazwa miejsca">
+                    <label class="n-check"><input type="checkbox" x-model="p.hilly"> góry</label>
+                    <a href="#" @click.prevent="tPrefs.places.splice(i, 1)">usuń</a></div>
+            </template>
+            <a href="#" @click.prevent="tPrefs.places.push({name: '', hilly: false})">+ dodaj miejsce</a>
+            <button type="submit" :disabled="tBusy">Zapisz ustawienia</button>
+        </form>
+    </details>
+
+    <details class="card n-sec">
+        <summary><b>Tętno</b> <small x-text="tState.settings.hr_cap ? 'limit ' + tState.settings.hr_cap : 'bez limitu'"></small></summary>
+        <p class="t-note">Te wartości są zapisane na serwerze i obowiązują po zalogowaniu z każdego urządzenia.
+            Puste pole przy logowaniu niczego tu nie zmienia – usunąć wartość można tylko tutaj.</p>
         <form @submit.prevent="tSave()">
             <label for="t-cap">Limit tętna od lekarza (puste = brak limitu)</label>
             <input id="t-cap" type="number" min="80" max="220" x-model="tForm.hr_cap" placeholder="brak limitu">
@@ -22,8 +158,8 @@
             </div>
             <button type="submit" :disabled="tBusy" x-text="tBusy ? 'Zapisuję…' : 'Zapisz'"></button>
         </form>
-        <p class="note" style="margin-top: 14px;">Wykresy i kafelki na dashboardzie przeliczą się przy następnej analizie.
-            Limit wysiłku ustala lekarz, nie aplikacja.</p>
-    </div>
+    </details>
+    <p class="note">O powrocie do biegania i limicie wysiłku decyduje lekarz, nie aplikacja. Jeśli bierzesz leki obniżające tętno,
+        ważniejsza od tętna jest swobodna rozmowa. <span x-text="tFresh()"></span></p>
 </div>
 </template>

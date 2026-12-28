@@ -118,6 +118,24 @@ CREATE TABLE IF NOT EXISTS price_obs (
     day         TEXT NOT NULL,
     PRIMARY KEY (food_id, store, name, promo)
 );
+CREATE TABLE IF NOT EXISTS training_plans (
+    email   TEXT NOT NULL,
+    monday  TEXT NOT NULL,               -- poniedziałek tygodnia (YYYY-MM-DD)
+    data    TEXT NOT NULL,               -- JSON z training.engine.plan_week (z wersją)
+    PRIMARY KEY (email, monday)
+);
+CREATE TABLE IF NOT EXISTS training_weeks (
+    email   TEXT NOT NULL,
+    monday  TEXT NOT NULL,
+    data    TEXT NOT NULL,               -- JSON: grafik zmian na 7 dni, miejsce
+    PRIMARY KEY (email, monday)
+);
+CREATE TABLE IF NOT EXISTS training_days (
+    email   TEXT NOT NULL,
+    date    TEXT NOT NULL,
+    data    TEXT NOT NULL,               -- JSON: feeling, minutes
+    PRIMARY KEY (email, date)
+);
 CREATE TABLE IF NOT EXISTS meta (
     scope  TEXT NOT NULL,                -- e-mail albo '*' dla całej aplikacji
     key    TEXT NOT NULL,
@@ -342,6 +360,26 @@ def web_session_email(token_hash: str) -> str | None:
 def delete_web_session(token_hash: str) -> None:
     with connect() as db:
         db.execute("DELETE FROM web_sessions WHERE token_hash=?", (token_hash,))
+
+
+# --- trening: plany, grafik, dni --------------------------------------------
+
+_TRAINING = {"training_plans": "monday", "training_weeks": "monday", "training_days": "date"}
+
+
+def save_training(table: str, email: str, day: str, data: dict) -> None:
+    key = _TRAINING[table]
+    with connect() as db:
+        db.execute(f"INSERT OR REPLACE INTO {table}(email, {key}, data) VALUES (?, ?, ?)", (email, day, json.dumps(data)))
+
+
+def load_training(table: str, email: str, start: str, end: str) -> dict[str, dict]:
+    """{data: JSON} z zakresu (włącznie)."""
+    key = _TRAINING[table]
+    with connect() as db:
+        rows = db.execute(f"SELECT {key} AS day, data FROM {table} WHERE email=? AND {key} BETWEEN ? AND ? ORDER BY {key}",
+                          (email, start, end)).fetchall()
+    return {r["day"]: json.loads(r["data"]) for r in rows}
 
 
 # --- żywienie: plany i dziennik ------------------------------------------

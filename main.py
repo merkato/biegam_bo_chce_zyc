@@ -20,6 +20,7 @@ import sync
 from pydantic import BaseModel, ConfigDict, Field
 
 from nutrition import catalog, finder, pantry, prefs, proposals, service
+from training import schema as training_schema
 from training import service as training
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -427,6 +428,56 @@ def training_state(authorization: str = Header(None)):
 def training_settings(body: TrainingSettingsIn, authorization: str = Header(None)):
     email = _user(authorization)
     _nutrition(training.save, email, body.model_dump())
+    return training.state(email, date.today())
+
+
+@app.post("/api/training/prefs")
+def training_prefs(body: training_schema.Prefs, authorization: str = Header(None)):
+    email = _user(authorization)
+    _nutrition(training.save_prefs, email, date.today(), body)
+    return training.state(email, date.today())
+
+
+class TrainingWeekIn(_Body):
+    monday: date
+    week: training_schema.Week
+
+
+@app.post("/api/training/week")
+def training_week(body: TrainingWeekIn, authorization: str = Header(None)):
+    email = _user(authorization)
+    _nutrition(training.save_week, email, date.today(), body.monday, body.week)
+    return training.state(email, date.today())
+
+
+@app.post("/api/training/plan")
+def training_plan(authorization: str = Header(None)):
+    email = _user(authorization)
+    _nutrition(training.replan, email, date.today())
+    return training.state(email, date.today())
+
+
+class TrainingDayIn(_Body):
+    """Odpowiedzi na karcie „Dziś”; null = brak odpowiedzi."""
+    feeling: training_schema.Feeling | None
+    minutes: int | None = Field(ge=0, le=600)
+
+
+@app.post("/api/training/day")
+def training_day(body: TrainingDayIn, authorization: str = Header(None)):
+    email = _user(authorization)
+    _nutrition(training.save_day, email, date.today(), body.feeling, body.minutes)
+    return training.state(email, date.today())
+
+
+class TrainingMoveIn(_Body):
+    to: date
+
+
+@app.post("/api/training/move")
+def training_move(body: TrainingMoveIn, authorization: str = Header(None)):
+    email = _user(authorization)
+    _nutrition(training.move, email, date.today(), body.to)
     return training.state(email, date.today())
 
 

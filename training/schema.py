@@ -1,0 +1,147 @@
+"""Schematy modułu treningowego: progi (config.yaml), ustawienia, grafik tygodnia."""
+from functools import lru_cache
+from pathlib import Path
+from typing import Annotated, Literal
+
+import yaml
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+
+class _Model(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+Clock = Annotated[str, Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")]
+Mode = Literal["pause", "return", "base", "build"]
+Shift = Literal["free", "d8", "d12", "night"]
+Feeling = Literal["good", "soso", "bad", "alarm"]
+
+
+# --- config.yaml ----------------------------------------------------------------
+
+class Block(_Model):
+    walk: int = 0
+    easy: int = 0
+    reps: int = 0
+    run: int = 0
+    rest: int = 0
+
+
+class Hr(_Model):
+    below_cap: int
+    easy_reserve: float
+    accent_reserve: float
+    over_cap_s: int
+
+
+class Base(_Model):
+    min_runs_28d: int
+    growth: float = Field(ge=1, le=1.1)
+    light_every: int
+    light_factor: float
+    max_ramp: float
+    long_share: float
+    long_max: int
+    fourth_after_weeks: int
+    fourth_min: int
+    fourth_max: int
+
+
+class Build(_Model):
+    after_weeks: int
+    max_drift: float
+    accent: Block
+
+
+class Signals(_Model):
+    fresh_days: int
+    tsb_low: float
+    yellow_factor: float = Field(gt=0, le=1)
+    walk_max: int
+
+
+class Windows(_Model):
+    shower_min: int
+    before_sleep_min: int
+    before_night_min: int
+    min_sleep_h: float
+
+
+class Config(_Model):
+    hr: Hr
+    ladder: list[Block]
+    ladder_ok: int
+    ladder_bad: int
+    gap_down_days: int
+    gap_reset_days: int
+    warmup: int
+    warmup_morning: int
+    cooldown: int
+    min_session: int
+    done_share: float
+    base: Base
+    build: Build
+    signals: Signals
+    day_max: dict[str, int | None]
+    windows: Windows
+
+
+@lru_cache
+def config() -> Config:
+    with open(Path(__file__).parent / "config.yaml", encoding="utf-8") as f:
+        return Config.model_validate(yaml.safe_load(f))
+
+
+# --- dane użytkownika -------------------------------------------------------------
+
+class Hours(_Model):
+    start: Clock
+    end: Clock
+
+
+class Place(_Model):
+    name: str = Field(min_length=1, max_length=40)
+    hilly: bool = False
+
+
+class Prefs(_Model):
+    """Ustawienia planu. Godzin nie zgadujemy: puste = karta nie podaje pory."""
+    mode: Mode = "pause"
+    max_sessions: Literal[3, 4] = 3
+    accent_ok: bool = False                  # zgoda na mocniejszy akcent mimo limitu tętna
+    earliest: Clock | None = None            # najwcześniejszy start porannego treningu
+    sleep: Clock | None = None
+    prefer: Literal["morning", "evening"] = "evening"
+    commute_min: int = Field(default=0, ge=0, le=180)
+    d8: Hours | None = None
+    d12: Hours | None = None
+    places: list[Place] = Field(default=[], max_length=10)
+
+    @model_validator(mode="after")
+    def _check(self):
+        for label, h in (("8 h", self.d8), ("12 h", self.d12)):
+            if h and h.end <= h.start:
+                raise ValueError(f"Zmiana {label}: koniec musi być później niż początek (nocną wpisz przy konkretnym dniu).")
+        names = [p.name for p in self.places]
+        if len(set(names)) != len(names):
+            raise ValueError("Nazwy miejsc nie mogą się powtarzać.")
+        return self
+
+
+class DayShift(_Model):
+    shift: Shift
+    start: Clock | None = None               # tylko nocna: godziny bywają różne
+    end: Clock | None = None
+
+    @model_validator(mode="after")
+    def _check(self):
+        if self.shift == "night" and not (self.start and self.end):
+            raise ValueError("Zmiana nocna: podaj godzinę rozpoczęcia i zakończenia.")
+        if self.shift != "night" and (self.start or self.end):
+            raise ValueError("Godziny przy dniu wpisuje się tylko dla zmiany nocnej.")
+        return self
+
+
+class Week(_Model):
+    days: list[DayShift] = Field(min_length=7, max_length=7)
+    place: str | None = None

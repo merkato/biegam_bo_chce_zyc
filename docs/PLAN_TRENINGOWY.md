@@ -1,6 +1,6 @@
 # Moduł treningowy – własny plan zamiast „Sugestii na dziś”
 
-Stan: **etap 1 gotowy** (28.12.2026), reszta to projekt.
+Stan: **etapy 1 i 2 gotowe** (28.12.2026), reszta to projekt.
 
 Cel: aplikacja sama układa tydzień treningów i codziennie mówi, co dziś zrobić i dlaczego.
 Bierze pod uwagę aktualną formę i zmęczenie, pogodę oraz czas, jaki zostawia praca.
@@ -22,7 +22,7 @@ Projekt zakłada odpowiedzi z kolumny „Przyjęte”. Zmiana którejkolwiek nie
 | 2 | Pogoda | ✅ **Ustalone:** miejsce wybierane na dany tydzień z listy własnych miejsc. Przyjęte: Open-Meteo, współrzędne środka miejscowości | Bez pogody |
 | 3 | Gdzie trening? | Najpierw tylko w aplikacji, zegarek w etapie 5 | Od razu na zegarek |
 | 4 | Poranne odświeżanie | Przycisk „Odśwież”, na zapamiętanym urządzeniu bez hasła (etap 4) | Codzienne logowanie hasłem |
-| 5 | Cel | Regularność i baza tlenowa, 3 treningi w tygodniu | Konkretny start z datą (osobny etap) |
+| 5 | Cel | ✅ **Ustalone:** 3 treningi w tygodniu, z czasem do 4. Przyjęte: regularność i baza tlenowa | Konkretny start z datą (osobny etap) |
 
 ---
 
@@ -97,6 +97,16 @@ Tryb wybierasz ręcznie. Aplikacja może zaproponować zmianę, ale sama nigdy n
 - Dryf ≥5%: tylko spokojne biegi. Brak wiarygodnego dryfu traktujemy tak samo.
 - Opuszczonego treningu nie odrabiamy. Można go przełożyć na wolny dzień, jeśli nie powstaną dwa treningi dzień po dniu.
 
+### Czwarty trening
+
+- Tylko w trybie Baza lub Rozwój, gdy pozwolisz na to w ustawieniach („do 4”), po **4 kolejnych tygodniach z 3 wykonanymi
+  treningami** i bez dwóch żółtych sygnałów naraz.
+- Jest najkrótszy w tygodniu: spokojnie, 20–30 min. Limit +10% na tydzień nadal obowiązuje, więc w pierwszych
+  tygodniach pozostałe treningi mogą się skrócić.
+- Czterech treningów nie da się stale rozdzielić dniem przerwy. Dopuszczamy więc **jedną parę dzień po dniu**: jeden
+  z nich to ten krótki, a drugi nie jest ani najdłuższy, ani z akcentem. Nigdy trzy dni z rzędu.
+- Tydzień ze zmianą nocną, lżejszy (co 4.) albo z sygnałami ostrzegawczymi: z powrotem 3.
+
 ### Intensywność
 
 - Spokojny bieg: górna granica = mniejsza z wartości **limit od lekarza − 5** i **HRrest + 70% rezerwy tętna**.
@@ -122,7 +132,7 @@ Reguły są sprawdzane od góry. Karta pokazuje każdą, która zadziałała.
 | „Tak sobie” | odpowiedź na karcie | żółty |
 
 - **Jeden żółty:** trening krótszy o ok. 30% (do pełnych powtórzeń) i spokojny (akcent zamienia się w spokojny bieg).
-- **Dwa żółte lub więcej:** odpoczynek albo do 30 min marszu.
+- **Dwa żółte lub więcej:** odpoczynek albo marsz do 30 min, nie dłuższy niż 70% planowanego treningu.
 - **Ból w klatce, omdlenie, nietypowa duszność, kołatanie serca:** karta nie proponuje treningu, tylko każe
   przerwać wysiłek i skontaktować się z lekarzem, a przy objawach nagłych dzwonić pod 112. Plan przechodzi w Pauzę.
 - Brak danych to nie zielone światło: karta pisze „brak świeżego HRV, oceń sam”. Sygnały starsze niż 2 dni się nie liczą.
@@ -130,7 +140,8 @@ Reguły są sprawdzane od góry. Karta pokazuje każdą, która zadziałała.
 ### 2. Praca i czas
 
 Grafik jest znany z góry, ale nie jest stały, więc wpisujesz go **na każdy tydzień** (można kilka tygodni naprzód).
-Dla dnia wybierasz typ zmiany, a dla tygodnia miejsce. Godziny zmian ustawiasz raz, w ustawieniach.
+Dla dnia wybierasz typ zmiany, a dla tygodnia miejsce. Godziny zmian dziennych, wyjścia z domu i snu ustawiasz raz,
+w ustawieniach. Zmiany nocne są rzadkie i mają różne godziny, więc wpisujesz je przy konkretnym dniu.
 Zmiana nocna należy do dnia, w którym się **zaczyna**.
 
 Praca jest siedząca, więc długa zmiana nie liczy się jako zmęczenie fizyczne. Po 12 h spokojny ruch ma wręcz
@@ -140,20 +151,27 @@ pomóc oczyścić głowę. Ogranicza **pora** (wolne dopiero po 19:00), a po noc
 |---|---|
 | Wolne | każdy trening, tu trafia najdłuższy |
 | Zmiana dzienna 8 h | zwykły trening do 60 min, bez najdłuższego |
-| Zmiana dzienna 12 h | wieczorny trening „na czystą głowę”: spokojnie, do 45 min razem z marszem |
+| Zmiana dzienna 12 h | trening „na czystą głowę” rano przed pracą albo wieczorem: spokojnie, do 45 min razem z marszem |
 | Przed nocną | do 30 min spokojnie, koniec co najmniej 3 h przed zmianą |
 | Zejście z nocnej (dzień po) | odpoczynek albo do 30 min marszu po odespaniu |
 | Pierwszy wolny po serii nocnych (2+) | spokojnie, bez najdłuższego treningu |
 
 - Gdy pasują dwa wiersze (np. zejście z nocnej i kolejna nocna), obowiązuje ostrzejszy.
+- **Rano przed zmianą** (8 h i 12 h): okno od najwcześniejszej godziny startu do wyjścia z domu minus 30 min na prysznic
+  i przygotowanie. Tylko spokojnie, na początek 10 min marszu zamiast 5. Długość ogranicza okno.
+- **Rano czy wieczorem:** wygrywa pora z lepszą pogodą; przy podobnej ta, którą wolisz (ustawienie). Poranka nie
+  proponujemy po zmianie nocnej, po treningu poprzedniego wieczoru ani gdy między snem a pobudką byłoby mniej niż 6,5 h.
+- **Karta „Jutro”:** od popołudnia pokazuje trening na następny ranek, żeby dało się przygotować. O świcie nocne HRV
+  może nie być jeszcze zsynchronizowane, więc decyzja opiera się na danych z poprzedniego dnia i pytaniu o samopoczucie.
 - **Wieczór po 12 h:** tylko spokojnie, bez akcentów, koniec co najmniej 1,5 h przed snem (godzinę snu podajesz
   w ustawieniach). Gdy okno jest krótsze, skraca się trening. Karta od razu podaje wersję minimum: 20 min marszu.
 - **Po zmroku:** oświetlona i znana trasa, czołówka i odblaski. W miejscu „górzystym” po zmroku nie ma biegu
-  w terenie: marsz po oświetlonej drodze albo wariant pod dachem. Pogodę bierzemy z godzin wieczornych, nie z całego dnia.
+  w terenie: marsz po oświetlonej drodze albo wariant pod dachem. Pogodę bierzemy z godzin treningu, nie z całego dnia. Zimą dotyczy to też poranków.
 - W dzień 12 h bez zaplanowanego treningu karta może zaproponować do 30 min luźnego spaceru. Jest dobrowolny,
   nie liczy się jako trening ani jako opuszczony.
 - Układanie tygodnia: najpierw dni wolne, potem 8 h, potem 12 h; co najmniej dzień przerwy między treningami, liczony
-  także przez granicę tygodni. Jeśli grafik nie mieści 3 treningów, jest ich mniej i nic nie odrabiamy.
+  także przez granicę tygodni (wyjątek: sekcja „Czwarty trening”). Jeśli grafik nie mieści 3 treningów, jest ich mniej
+  i nic nie odrabiamy.
 - Po nocnej zmianie HRV i tętno spoczynkowe bywają nietypowe albo ich brak. Nadal działają jako sygnały,
   a brak pomiaru nie jest zielonym światłem.
 - Tydzień bez wpisanego grafiku: karta prosi o uzupełnienie i nie zgaduje godzin.
@@ -175,7 +193,8 @@ Bierzemy pogodę z miejsca wpisanego na ten tydzień. Szukamy najlepszej godziny
 | EAQI >80 | nie na zewnątrz |
 | Po zmroku | informacja: czołówka i odblaski |
 
-- „Nie na zewnątrz” oznacza rowerek lub bieżnię, jeśli zaznaczysz w ustawieniach, że masz dostęp. Bez tego: przełożenie albo odpoczynek.
+- „Nie na zewnątrz” oznacza rowerek lub bieżnię, jeśli zaznaczysz w ustawieniach, że masz dostęp. Bez tego (stan domyślny): druga pora dnia,
+  inny dzień w tygodniu, a na końcu odpoczynek. Wszędzie, gdzie mowa o wariancie pod dachem, działa ta sama kolejność.
 - Progi to wartości startowe z rozsądku, w `training/config.yaml`; do korekty po pierwszych tygodniach.
 - Awaria serwisu nie blokuje planu. Karta pisze „bez pogody”.
 
@@ -284,10 +303,12 @@ Endpointy (token jak w żywieniu, bez zapytań do Garmina poza dwoma ostatnimi):
 | `POST /api/training/…` | Rola |
 |---|---|
 | `state` | karta „Dziś”, tydzień, ustawienia, wiek danych |
-| `settings` | tryb, limity, godziny zmian, lista miejsc, dostęp do bieżni i rowerka |
+| `settings` | limity tętna |
+| `prefs` | tryb, 3 lub do 4 treningów, godziny zmian i snu, ulubiona pora, lista miejsc, dostęp do bieżni i rowerka |
 | `week` | grafik i miejsce na tydzień |
 | `plan` | ułóż tydzień od nowa |
-| `day` | samopoczucie, zmiana czasu na dziś, przełożenie |
+| `day` | samopoczucie, czas na dziś |
+| `move` | przełożenie dzisiejszego treningu na inny dzień tygodnia |
 | `refresh` | krótka synchronizacja (etap 4) |
 | `watch` | wyślij lub wycofaj trening (etap 5) |
 
@@ -303,7 +324,7 @@ Każdy etap to osobny commit z testami i działa bez następnych.
 | Etap | Zakres | Gotowe, gdy |
 |---|---|---|
 | **1. Fundament** ✅ | Ustawienia na serwerze, `fitness_state`, wejście do zakładek mimo braku treningów | Limit tętna przeżywa logowanie z nowej przeglądarki; puste konto nie daje błędu |
-| **2. Plan i karta „Dziś”** | Tryby, drabina, układanie tygodnia, grafik, sygnały, samopoczucie, zakładka | Plan bez pogody nadaje się do codziennego użytku |
+| **2. Plan i karta „Dziś”** ✅ | Tryby, drabina, układanie tygodnia, grafik, sygnały, samopoczucie, zakładka | Plan bez pogody nadaje się do codziennego użytku |
 | **3. Pogoda** | Open-Meteo, wybór godziny, wariant pod dachem | Awaria serwisu nie zmienia planu |
 | **4. Poranek** | „Zapamiętaj to urządzenie”, `refresh` | Świeża karta jednym kliknięciem, ≤3 zapytania w typowym przypadku |
 | **5. Zegarek** | Wysyłka i wycofanie treningu | Sprawdzone na prawdziwym zegarku |
@@ -311,6 +332,17 @@ Każdy etap to osobny commit z testami i działa bez następnych.
 
 Później, jeśli będzie potrzeba: cel startowy z datą, temperatura z czasu biegu przy ocenie dryfu
 (`get_activity_weather`, jedno zapytanie na bieg), wydruk tygodnia.
+
+### Uściślenia z etapu 2
+
+- Zamiast godziny wyjścia z domu jest **dojazd w minutach**: wyjście = początek zmiany − dojazd, wolne = koniec + dojazd.
+- W bazie zapisuje się tylko plan bieżącego tygodnia. Podgląd „jutro” z niedzieli na poniedziałek liczy się na próbę.
+- Tydzień układa się tylko z kompletnym grafikiem (7 dni). Zmiana ustawień lub grafiku układa resztę tygodnia od nowa.
+- Granica tętna i opis treningu liczą się przy wyświetlaniu, więc nowy limit działa od razu, także w gotowym planie.
+- Gdy tryb złagodnieje (np. przez przerwę w bieganiu), plan tygodnia układa się od nowa bez pytania. W drugą stronę nigdy.
+- Rano w trybie Baza dłuższy marsz na początek skraca bieg, a nie wydłuża treningu (limit +10%).
+- Bez położenia nie znamy zachodu słońca: ostrzeżenie o zmroku działa według pory roku, dokładnie dopiero z pogodą (etap 3).
+- Na później: orientacyjne tempo na karcie oraz „dostęp do bieżni i rowerka” (razem z pogodą).
 
 ### Testy, które muszą być od początku
 
@@ -320,7 +352,8 @@ Sprawdzane na wielu losowych kombinacjach danych wejściowych:
 - żadna kombinacja sygnałów, pracy i pogody nie wydłuża ani nie zaostrza treningu z planu,
 - tryb Pauza nigdy nie zwraca treningu, a aplikacja sama z niej nie wychodzi,
 - najdłuższy bieg ≤110% najdłuższego z 30 dni (w trybie Baza i Rozwój),
-- nie ma dwóch treningów dzień po dniu, także na granicy tygodni,
+- nie ma dwóch treningów dzień po dniu, także na granicy tygodni, poza jedną dozwoloną parą przy 4 treningach,
+- poranny trening kończy się co najmniej 30 min przed wyjściem do pracy,
 - po zmianie nocnej nigdy nie ma biegu, przed nocną trening ma najwyżej 30 min,
 - po zmianie 12 h trening jest zawsze spokojny, ma najwyżej 45 min i kończy się co najmniej 1,5 h przed snem,
 - brak HRV, RHR, pogody, grafiku lub jakichkolwiek biegów nie powoduje błędu,

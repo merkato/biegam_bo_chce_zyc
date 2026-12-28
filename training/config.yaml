@@ -1,0 +1,55 @@
+# Progi planu treningowego. Uzasadnienia: docs/PLAN_TRENINGOWY.md. Zmiana wymaga restartu.
+hr:
+  below_cap: 5              # górna granica treningu = limit od lekarza minus tyle
+  easy_reserve: 0.70        # spokojnie: HRrest + 70% rezerwy tętna
+  accent_reserve: 0.85      # mocniejszy akcent (i tak nie wyżej niż limit - below_cap)
+  over_cap_s: 60            # przekroczenie limitu liczy się od tylu sekund
+
+ladder:                     # drabina powrotu: część główna (minuty)
+  - {walk: 25}
+  - {reps: 6, run: 1, rest: 3}
+  - {reps: 6, run: 2, rest: 2}
+  - {reps: 5, run: 3, rest: 2}
+  - {reps: 4, run: 5, rest: 2}
+  - {reps: 3, run: 8, rest: 2}
+  - {reps: 2, run: 12, rest: 2}
+  - {easy: 25}
+ladder_ok: 3                # tyle dobrych treningów = krok w górę
+ladder_bad: 2               # tyle „źle” = krok w dół
+gap_down_days: 10           # przerwa: krok w dół
+gap_reset_days: 28          # przerwa: od początku
+
+warmup: 5
+warmup_morning: 10
+cooldown: 3
+min_session: 20             # krócej: spacer albo przełożenie
+done_share: 0.7             # wykonane = co najmniej tyle planowanego czasu
+
+base:
+  min_runs_28d: 4           # mniej biegów = plan powrotu
+  growth: 1.10              # najdłuższy bieg i tydzień
+  light_every: 4
+  light_factor: 0.7
+  max_ramp: 5               # przyrost CTL na tydzień; powyżej nie zwiększamy
+  long_share: 0.4
+  long_max: 120
+  fourth_after_weeks: 4
+  fourth_min: 20
+  fourth_max: 30
+build:
+  after_weeks: 8
+  max_drift: 5
+  accent: {reps: 4, run: 3, rest: 2}
+
+signals:
+  fresh_days: 2             # starsze pomiary się nie liczą
+  tsb_low: -25
+  yellow_factor: 0.7
+  walk_max: 30
+
+day_max: {free: null, d8: 60, d12: 45, pre_night: 30, post_night: 30, after_nights: null}
+windows:
+  shower_min: 30            # między porannym treningiem a wyjściem
+  before_sleep_min: 90
+  before_night_min: 180
+  min_sleep_h: 6.5
