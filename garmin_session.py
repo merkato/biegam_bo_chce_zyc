@@ -143,8 +143,28 @@ def get_client(email: str, password: str) -> Garmin:
     salt = secrets.token_bytes(16)
     digest = _digest(salt, email, password)
     store.upsert_user(email, salt, digest)
+    if user is not None and not known_pw:      # hasło zmienione: zapamiętane urządzenia logują się od nowa
+        store.delete_devices(email)
     persist_tokens(email, client)
     return _remember(email, digest, client)
+
+
+def resume_client(email: str) -> Garmin:
+    """Klient bez hasła: z pamięci albo z zapisanych tokenów. Nigdy nie loguje przez SSO.
+
+    Wołać tylko dla właściciela ważnej sesji przeglądarki.
+    """
+    with _sessions_lock:
+        s = _sessions.get(email)
+        if s and time.time() - s.created < SESSION_TTL_S:
+            return s.client
+    user, token_dir = store.get_user(email), _token_dir(email)
+    if user is None or not (token_dir / "garmin_tokens.json").exists():
+        raise GarminConnectAuthenticationError("Brak zapisanych tokenów")
+    client = Garmin(email, "")                 # bez hasła biblioteka nie ma czym zalogować się ponownie
+    client.login(tokenstore=str(token_dir))
+    persist_tokens(email, client)
+    return _remember(email, user["pw_digest"], client)
 
 
 def _remember(email: str, digest: bytes, client: Garmin) -> Garmin:
@@ -192,3 +212,27 @@ def web_session_email(token: str | None) -> str | None:
 
 def end_web_session(token: str) -> None:
     store.delete_web_session(_token_hash(token))
+
+
+# --- zapamiętane urządzenie --------------------------------------------------
+# Osobny token w ciasteczku HttpOnly. Służy tylko do wydania zwykłej sesji przeglądarki,
+# więc nie zadziała jako `Bearer`. 30 dni od logowania hasłem, bez przedłużania.
+
+DEVICE_TTL_S = 30 * 24 * 3600
+
+
+def remember_device(email: str) -> str:
+    token = secrets.token_urlsafe(32)
+    store.save_device(_token_hash(token), email, time.time() + DEVICE_TTL_S)
+    return token
+
+
+def device_email(token: str | None) -> str | None:
+    if not token or len(token) > 100:
+        return None
+    return store.device_email(_token_hash(token))
+
+
+def forget_device(token: str | None) -> None:
+    if token and len(token) <= 100:
+        store.delete_device(_token_hash(token))

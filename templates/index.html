@@ -130,6 +130,7 @@
         .t-btns { display: flex; flex-wrap: wrap; gap: 8px; } .t-btns button { width: auto; } button.t-alt { background: #dfe7f0; color: #2c3e50; }
         .t-place { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; } .t-place input[type=text] { flex: 1 1 180px; max-width: 280px; } .t-place button { width: auto; margin-top: 5px; }
         .t-placebox { margin-bottom: 10px; } .t-placebox small { color: #555; } .t-found { display: block; width: auto; margin: 6px 0 0; font-weight: normal; text-align: left; }
+        .t-fresh { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin-top: 10px; color: #555; } .t-fresh button { width: auto; margin: 0; padding: 6px 12px; font-size: .85em; }
         .t-wx { margin-top: 6px; color: #1f5f8b; font-size: .92em; }
         .n-pantry-add { display: grid; grid-template-columns: minmax(0, 320px) 90px auto; gap: 8px; align-items: center; justify-content: start; } .n-pantry-item.empty { color: #b45309; }
         .n-receipt { margin-top: 10px; border-top: 1px solid #eee; padding-top: 6px; } .n-receipt h4 { margin: 0 0 4px; }
@@ -213,12 +214,15 @@
                 <div><label>Obwód talii w cm (opcjonalnie)</label><input type="number" step="0.5" x-model="waistCm" placeholder="np. 95"></div>
             </div>
             <p style="color: #666; font-size: 0.85em; margin: 12px 0 0;">Podane tętna zapisują się na serwerze. Zmienisz je lub usuniesz w zakładce „Trening”.</p>
+            <label x-show="canRemember" style="margin-top: 12px; font-weight: normal;">
+                <input type="checkbox" x-model="remember" style="width: auto; display: inline; margin: 0 6px 0 0; vertical-align: middle;">Zapamiętaj to urządzenie na 30 dni
+                <small style="display: block; color: #666;">Wejdziesz bez hasła. Zaznacz tylko na własnym, blokowanym telefonie lub komputerze: kto go otworzy, zobaczy Twoje dane.</small></label>
             <button type="submit">Generuj Dashboard</button>
         </form>
         <div x-show="error" style="background: #fee; color: #c00; padding: 10px; border-radius: 4px; margin-top: 15px;" x-text="error"></div>
     </div>
 
-    <div class="card" x-show="loading" style="text-align: center; max-width: 800px; margin: 0 auto;" x-cloak>
+    <div class="card" x-show="loading && !dataLoaded" style="text-align: center; max-width: 800px; margin: 0 auto;" x-cloak>
         <p>🔄 Pobieranie danych... Pierwsza analiza dłuższego zakresu może potrwać około minuty, kolejne idą z lokalnej bazy.</p>
     </div>
 
@@ -229,19 +233,25 @@
             <button type="button" :class="{on: tab === 'food'}" @click="showTab('food')">🥗 Żywienie</button>
         </div>
         <div class="card" style="background: #e6f2ff; border-left: 4px solid #1f77b4; padding: 12px; margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
-            <span style="font-size: 0.9em;"><strong>Fizjologia:</strong> HR Rest <span x-text="debug.hr_rest"></span> | HR Max <span x-text="debug.hr_max"></span>
+            <span style="font-size: 0.9em;" x-show="!data" x-text="email"></span>
+            <span style="font-size: 0.9em;" x-show="data"><strong>Fizjologia:</strong> HR Rest <span x-text="debug.hr_rest"></span> | HR Max <span x-text="debug.hr_max"></span>
                 <template x-if="k.hr_max_tanaka"><span> (wiekowe ok. <span x-text="k.hr_max_tanaka"></span>)</span></template>
                 <template x-if="data && data.settings && data.settings.hr_cap"><span> | Limit <span x-text="data.settings.hr_cap"></span></span></template>
                 | Zapytań do Garmina: <span x-text="sync.calls"></span>
                 <template x-for="n in (sync.notes || [])"><span style="color:#b36b00;"> ⚠ <span x-text="n"></span></span></template></span>
             <span style="display: flex; gap: 14px; align-items: center;">
-                <a href="#" x-show="tab === 'dash' && !noTraining" @click.prevent="printReport()" style="color: #1f77b4; text-decoration: none; font-weight: bold; font-size: 0.9em;"
+                <a href="#" x-show="tab === 'dash' && data && !noTraining" @click.prevent="printReport()" style="color: #1f77b4; text-decoration: none; font-weight: bold; font-size: 0.9em;"
                    x-text="reportBusy ? '⏳ Przygotowuję raport…' : '📄 Raport PDF'"></a>
                 <a href="#" @click.prevent="reset()" style="color: #d62728; text-decoration: none; font-weight: bold; font-size: 0.9em;">[ Wyloguj / Zamknij ]</a>
             </span>
         </div>
 
-        <div x-show="tab === 'dash'">
+        <div class="card" x-show="tab === 'dash' && !data">
+            <b>Dashboard jeszcze niepoliczony.</b> Analiza obejmie ostatnie 90 dni i pobierze z Garmina tylko braki.
+            <button type="button" :disabled="loading" @click="fetchData()" x-text="loading ? 'Liczę…' : 'Policz dashboard'"></button>
+            <div class="n-err" x-show="error" x-text="error" style="margin-top: 10px;"></div>
+        </div>
+        <div x-show="tab === 'dash' && data">
         <div class="card" x-show="noTraining" style="border-left: 4px solid #1f77b4; margin-bottom: 20px;">
             <b x-text="noTraining"></b> Pokazuję tętno spoczynkowe, HRV i wagę. Zakładki „Trening” i „Żywienie” działają normalnie.
         </div>
@@ -395,7 +405,21 @@ document.addEventListener('alpine:init', () => {
         hrRest: saved.hrRest || '', hrMax: saved.hrMax || '', hrCap: saved.hrCap || '',
         // tętna z localStorage starszej wersji strony: jednorazowo uzupełniają braki na serwerze
         hrRemembered: !!(saved.hrRest || saved.hrMax || saved.hrCap), waistCm: saved.waistCm || '',
+        remember: false, canRemember: window.isSecureContext,      // ciasteczko urządzenia działa tylko po HTTPS
         loading: false, dataLoaded: false, error: '', debug: {}, sync: {}, k: {}, data: null, extraDrawn: false, reportBusy: false,
+
+        // Zapamiętane urządzenie: od razu karta „Dziś”, bez hasła i bez zapytań do Garmina.
+        async init() {
+            if (await this.resumeSession()) { this.dataLoaded = true; this.showTab('train'); }
+        },
+        async resumeSession() {
+            try {
+                const r = await fetch('/api/resume', { method: 'POST' }), d = r.ok ? await r.json() : {};
+                if (!d.session || (this.dataLoaded && d.email !== this.email.trim().toLowerCase())) return false;
+                this.session = d.session; this.email = d.email;
+                return true;
+            } catch (e) { return false; }
+        },
 
         // komunikat, gdy w zakresie nie ma treningów (dashboard pokazuje wtedy tylko zdrowie)
         get noTraining() { return (this.data && this.data.no_training) || ''; },
@@ -416,10 +440,14 @@ document.addEventListener('alpine:init', () => {
             return (b >= band[0] && b <= band[1]) ? 'good' : 'warn';
         },
 
-        async fetchData() {
+        async fetchData(again) {
             this.loading = true; this.error = '';
+            const byPassword = !!this.password;
             const formData = new FormData();
-            formData.append('email', this.email); formData.append('password', this.password);
+            if (byPassword) {
+                formData.append('email', this.email); formData.append('password', this.password);
+                if (this.remember) formData.append('remember', 'true');
+            }
             formData.append('start_date', this.startDate); formData.append('end_date', this.endDate);
             if (this.hrRest) formData.append('user_hr_rest', this.hrRest);
             if (this.hrMax) formData.append('user_hr_max', this.hrMax);
@@ -428,7 +456,9 @@ document.addEventListener('alpine:init', () => {
             if (this.waistCm) formData.append('waist_cm', this.waistCm);
 
             try {
-                const response = await fetch('/api/analyze', { method: 'POST', body: formData });
+                const response = await fetch('/api/analyze', { method: 'POST', body: formData,
+                    headers: byPassword ? {} : { 'Authorization': 'Bearer ' + this.session } });
+                if (response.status === 401 && !byPassword && again !== true && await this.resumeSession()) return this.fetchData(true);
                 if (!response.ok) {
                     const contentType = response.headers.get("content-type");
                     if (contentType && contentType.indexOf("application/json") !== -1) {
@@ -839,7 +869,7 @@ document.addEventListener('alpine:init', () => {
             if (this.session) fetch('/api/logout', { method: 'POST', headers: { 'Authorization': 'Bearer ' + this.session } }).catch(() => {});
             this.session = ''; this.nState = null; this.tState = null; this.tErr = ''; this.tMsg = ''; this.tab = 'dash'; this.nErr = ''; this.nMsg = '';
             if (this._onResize) { window.removeEventListener('resize', this._onResize); this._onResize = null; }
-            this.dataLoaded = false; this.data = null; this.k = {};
+            this.dataLoaded = false; this.data = null; this.k = {}; this.error = ''; this.remember = false;
             CHART_IDS.forEach(id => { const el = document.getElementById(id); if (el) Plotly.purge(el); });
         }
     }));

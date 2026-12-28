@@ -1,6 +1,6 @@
 <script>
 // Zakładka „Trening”: metody i stan wmieszane do komponentu dashboard().
-// Żadnych zapytań do Garmina – wszystko z /api/training/* na tokenie sesji z analizy.
+// Wszystko z /api/training/* na tokenie sesji; do Garmina pyta tylko „Odśwież”.
 function trainingMixin() {
     return {
         tState: null, tBusy: false, tErr: '', tMsg: '',
@@ -17,6 +17,13 @@ function trainingMixin() {
         tFillPrefs() {
             const p = JSON.parse(JSON.stringify(this.tState.prefs)), h = (x) => x || { start: '', end: '' };
             this.tPrefs = { ...p, earliest: p.earliest || '', sleep: p.sleep || '', d8: h(p.d8), d12: h(p.d12) };
+        },
+
+        tRefresh() {
+            return this.tRun(async () => {
+                const r = await this.nApi('/api/training/refresh');
+                this.tApply(r.state); this.tFillPrefs(); this.tMsg = r.note;
+            });
         },
 
         async tRun(fn) {
@@ -74,7 +81,7 @@ function trainingMixin() {
         },
         tFresh() {
             const l = this.tState.fitness.last;
-            return `Dane z Garmina: tętno spoczynkowe ${this.fmtDay(l.rhr) || 'brak'}, HRV ${this.fmtDay(l.hrv) || 'brak'}. Odświeża je analiza na dashboardzie.`;
+            return `Z Garmina: tętno spoczynkowe ${this.fmtDay(l.rhr) || 'brak'}, HRV ${this.fmtDay(l.hrv) || 'brak'}.`;
         },
         tDay(change) {
             const a = { feeling: this.tState.answers.feeling ?? null, minutes: this.tState.answers.minutes ?? null, ...change };

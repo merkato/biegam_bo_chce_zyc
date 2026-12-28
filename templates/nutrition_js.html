@@ -24,11 +24,13 @@ function nutritionMixin() {
             if (t === 'dash') this.$nextTick(() => this._onResize && this._onResize());
         },
 
-        async nApi(path, body) {
+        async nApi(path, body, again) {
             const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + this.session },
                                           body: JSON.stringify(body || {}) });
             let data = null;
             try { data = await r.json(); } catch (e) {}
+            // Sesja wygasła (np. karta otwarta od wczoraj): na zapamiętanym urządzeniu odnawiamy ją raz.
+            if (r.status === 401 && !again && await this.resumeSession()) return this.nApi(path, body, true);
             if (!r.ok) {
                 const d = data && data.detail;
                 if (r.status === 413) throw new Error('Serwer odrzucił zbyt duże zapytanie (HTTP 413).');

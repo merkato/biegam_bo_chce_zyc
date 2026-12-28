@@ -20,6 +20,7 @@ from garmin_session import BudgetExceeded, FATAL, Gateway
 log = logging.getLogger("biegam.sync")
 
 RECENT_DAYS = 3
+MORNING_DAYS = 60                # tyle wstecz sięga norma tętna spoczynkowego
 REFRESH_S = 15 * 60
 HRV_CHUNK_DAYS = 28
 RHR_CHUNK_DAYS = 365
@@ -54,6 +55,26 @@ def sync_range(gw: Gateway, email: str, start: date, end: date, daily_start: dat
     except BudgetExceeded:
         report.partial = True
         report.notes.append("Limit zapytań na jedną analizę wyczerpany – reszta danych dociągnie się przy następnej.")
+    finally:
+        report.calls = gw.calls
+
+
+def recent_age(email: str) -> float:
+    """Ile sekund temu dociągnięto najnowsze aktywności (nieskończoność = nigdy)."""
+    return time.time() - store.get_meta(email, "act_tail_at", float("-inf"))
+
+
+def sync_recent(gw: Gateway, email: str, report: SyncReport) -> None:
+    """Poranne odświeżenie: aktywności, tętno spoczynkowe i HRV. Zwykle 3 zapytania."""
+    today = date.today()
+    start = today - timedelta(days=MORNING_DAYS)
+    try:
+        _sync_activities(gw, email, start, today)
+        _sync_daily(gw, email, "rhr", start, today, RHR_CHUNK_DAYS, _fetch_rhr)
+        _sync_daily(gw, email, "hrv", start, today, HRV_CHUNK_DAYS, _fetch_hrv)
+    except BudgetExceeded:
+        report.partial = True
+        report.notes.append("Limit zapytań wyczerpany – reszta danych dociągnie się przy następnym odświeżeniu.")
     finally:
         report.calls = gw.calls
 

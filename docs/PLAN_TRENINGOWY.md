@@ -1,6 +1,6 @@
 # Moduł treningowy – własny plan zamiast „Sugestii na dziś”
 
-Stan: **etapy 1–3 gotowe** (28.12.2026), reszta to projekt.
+Stan: **etapy 1–4 gotowe** (28.12.2026), reszta to projekt.
 
 Cel: aplikacja sama układa tydzień treningów i codziennie mówi, co dziś zrobić i dlaczego.
 Bierze pod uwagę aktualną formę i zmęczenie, pogodę oraz czas, jaki zostawia praca.
@@ -20,8 +20,8 @@ Projekt zakłada odpowiedzi z kolumny „Przyjęte”. Zmiana którejkolwiek nie
 |---|---|---|---|
 | 1 | Skąd sytuacja zawodowa? | ✅ **Ustalone:** grafik wpisywany na każdy tydzień (zmiany 8 h i 12 h, także nocne) | – |
 | 2 | Pogoda | ✅ **Ustalone:** miejsce wybierane na dany tydzień z listy własnych miejsc, Open-Meteo, współrzędne środka miejscowości | Bez pogody |
-| 3 | Gdzie trening? | Najpierw tylko w aplikacji, zegarek w etapie 5 | Od razu na zegarek |
-| 4 | Poranne odświeżanie | Przycisk „Odśwież”, na zapamiętanym urządzeniu bez hasła (etap 4) | Codzienne logowanie hasłem |
+| 3 | Gdzie trening? | ✅ **Kierunek ustalony:** w aplikacji i w kalendarzu Garmin Connect (etap 5) | Tylko w aplikacji |
+| 4 | Poranne odświeżanie | ✅ Przycisk „Odśwież”, na zapamiętanym urządzeniu bez hasła (etap 4) | Codzienne logowanie hasłem |
 | 5 | Cel | ✅ **Ustalone:** 3 treningi w tygodniu, z czasem do 4. Przyjęte: regularność i baza tlenowa | Konkretny start z datą (osobny etap) |
 
 ---
@@ -249,17 +249,46 @@ Dziś token sesji żyje w pamięci strony (znika po odświeżeniu), a `get_clien
 
 **Koszt:** kto przejmie odblokowany telefon, zobaczy dane i odświeży je bez hasła. Dlatego opcja jest domyślnie wyłączona.
 
-### Zegarek (etap 5)
+### Kalendarz Garmin Connect i zegarek (etap 5)
 
-Trening biegowy da się utworzyć (`upload_running_workout`, zakres tętna przez `CustomHeartRateTarget`) i wpisać do
-kalendarza (`schedule_workout`). Marszobieg to też trening biegowy, z powtórzeniami. Sam marsz i wędrówka zostają
-w aplikacji, bo biblioteka ich nie wysyła.
+Treningi biegowe z planu trafiają do biblioteki treningów i kalendarza w Garmin Connect, a stamtąd przy synchronizacji
+z telefonem do kalendarza w zegarku. Według instrukcji Instincta trening z danego dnia można stamtąd uruchomić.
 
-- Wysyłka tylko po kliknięciu „Wyślij na zegarek”, 2 zapytania na trening.
-- Zapisujemy identyfikatory utworzonych treningów. Zmieniamy i kasujemy **wyłącznie własne**.
-- `push_workout_to_device` bez `device_id` robi dodatkowe, ukryte zapytanie, więc podajemy go zawsze.
-- Do sprawdzenia na prawdziwym koncie: czy Instinct pokaże trening z kalendarza i kroki z tętnem. „Sugestie na dziś”
-  wyłącza się na samym zegarku.
+**Na ekranie**
+- „Wyślij tydzień do kalendarza Garmin”: wszystkie pozostałe biegi tygodnia jednym kliknięciem.
+- Gdy plan się zmieni (przełożenie, nowy grafik, „ułóż od nowa”), pojawia się „Plan zmieniony: zaktualizuj kalendarz”.
+  Nic nie wysyła się samo.
+- Gdy dzisiejszy trening jest złagodzony, karta proponuje wysłać wersję złagodzoną. Inaczej zegarek pokazałby pełną.
+- „Usuń z kalendarza Garmin” zabiera tylko treningi wysłane przez aplikację. W pauzie i po zgłoszeniu objawów
+  karta podpowiada to sama, bo inaczej zegarek dalej proponowałby bieg.
+
+**Trening**
+- Rozgrzewka marszem, bieg, marsz na koniec; marszobieg jako powtórzenia. Kroki na czas, bez tempa.
+- Bieg z zakresem tętna: góra to granica z karty. Dół ustawiamy nisko, żeby zegarek nie poganiał.
+- Nazwa zaczyna się od „Biegam:”, żeby w Connect było widać, skąd pochodzi. Pora, miejsce i pogoda nie są wysyłane.
+- Marsz i wędrówka zostają w aplikacji: Garmin nie ma dla nich typu treningu.
+
+**Zapytania** (przez `Gateway`, z budżetem i blokadą jak w analizie)
+
+| Zmiana w planie | Wywołania |
+|---|---|
+| Nowy trening | `upload_workout` + `schedule_workout` = 2 (tydzień z 3 biegami: 6) |
+| Inna treść, ten sam dzień | `update_workout` = 1, wpis w kalendarzu zostaje |
+| Inny dzień | `unschedule_workout` + `schedule_workout` = 2 |
+| Usunięty | `unschedule_workout` + `delete_workout` = 2 |
+| Bez zmian | 0 |
+
+**Bezpieczeństwo**
+- Tabela `garmin_workouts` (email, data, id treningu, id wpisu, skrót treści). Zmieniamy i kasujemy **wyłącznie** zapisane tam id.
+- Id zapisujemy zaraz po każdym zapytaniu, więc przerwana wysyłka dokończy się bez duplikatów. Gdy nie wiadomo, czy zapis
+  doszedł (brak odpowiedzi), przed ponowieniem czytamy kalendarz (`get_scheduled_workouts_by_period`, 1 zapytanie).
+- Trening skasowany ręcznie w Connect uznajemy za usunięty, bez błędu. Wykonanych nie ruszamy.
+- Różnicę między planem a kalendarzem liczy czysta funkcja, testowana bez sieci.
+- `push_workout_to_device` pomijamy: kalendarz wystarcza, a to dodatkowe zapytania.
+
+**Najpierw próba na prawdziwym koncie:** jeden trening wysłany, obejrzany na zegarku i usunięty. Nieznane są:
+format odpowiedzi (skąd wziąć id wpisu), działanie kroków z zakresem tętna na tym modelu, to, czy usunięty trening znika
+z zegarka, oraz zachowanie „Sugestii na dziś” obok treningu z kalendarza (w razie potrzeby wyłącza się je na zegarku).
 
 ### Czego świadomie nie bierzemy
 
@@ -311,7 +340,7 @@ Endpointy (token jak w żywieniu, bez zapytań do Garmina poza dwoma ostatnimi):
 | `day` | samopoczucie, czas na dziś |
 | `move` | przełożenie dzisiejszego treningu na inny dzień tygodnia |
 | `refresh` | krótka synchronizacja (etap 4) |
-| `watch` | wyślij lub wycofaj trening (etap 5) |
+| `calendar` | wyślij, zaktualizuj lub usuń treningi w kalendarzu Garmin (etap 5) |
 
 **Rozpoznanie wykonania:** aktywność z `LOAD_TYPES` tego samego dnia, co najmniej 70% planowanego czasu.
 Marsz zamiast biegu zalicza się jako ruch, ale nie przesuwa kroku drabiny. Kilka aktywności jednego dnia sumujemy.
@@ -327,8 +356,8 @@ Każdy etap to osobny commit z testami i działa bez następnych.
 | **1. Fundament** ✅ | Ustawienia na serwerze, `fitness_state`, wejście do zakładek mimo braku treningów | Limit tętna przeżywa logowanie z nowej przeglądarki; puste konto nie daje błędu |
 | **2. Plan i karta „Dziś”** ✅ | Tryby, drabina, układanie tygodnia, grafik, sygnały, samopoczucie, zakładka | Plan bez pogody nadaje się do codziennego użytku |
 | **3. Pogoda** ✅ | Open-Meteo, wybór godziny, wariant pod dachem | Awaria serwisu nie zmienia planu |
-| **4. Poranek** | „Zapamiętaj to urządzenie”, `refresh` | Świeża karta jednym kliknięciem, ≤3 zapytania w typowym przypadku |
-| **5. Zegarek** | Wysyłka i wycofanie treningu | Sprawdzone na prawdziwym zegarku |
+| **4. Poranek** ✅ | „Zapamiętaj to urządzenie”, `refresh` | Świeża karta jednym kliknięciem, ≤3 zapytania w typowym przypadku |
+| **5. Kalendarz Connect** | Próba na jednym treningu, potem wysyłka, aktualizacja i usuwanie tygodnia | Sprawdzone na prawdziwym zegarku |
 | **6. Połączenie z żywieniem** | Typ dnia z planu treningowego | Pudełka większe tylko w dni ≥300 kcal |
 
 Później, jeśli będzie potrzeba: cel startowy z datą, temperatura z czasu biegu przy ocenie dryfu
@@ -355,6 +384,15 @@ Później, jeśli będzie potrzeba: cel startowy z datą, temperatura z czasu bi
 - Marznący deszcz też oznacza „nie na zewnątrz”. Śliskość zniechęca do danej godziny i daje ostrzeżenie, ale nie zakazuje.
 - Po wykonanym treningu pogoda niczego już nie zmienia na karcie.
 - Zmrok pochodzi z prognozy; bez niej działa ostrzeżenie według pory roku.
+
+### Uściślenia z etapu 4
+
+- Zapamiętane urządzenie ma własny token, który służy tylko do wydania zwykłej sesji (`/api/resume`, bez zapytań do Garmina).
+  Ważny 30 dni od logowania hasłem, bez przedłużania. Kasują go wylogowanie, logowanie bez zaznaczenia opcji i zmiana hasła.
+- Opcja działa tylko po HTTPS; na stronie otwartej przez HTTP jest ukryta.
+- Bez hasła aplikacja nigdy nie loguje się przez SSO. Gdy tokeny Garmina wygasną, prosi o zwykłe logowanie.
+- Odświeżenie to 3 zapytania; po restarcie serwera albo 6 h przerwy biblioteka dokłada swoje przy wznowieniu z tokenów.
+- Także pełny dashboard da się policzyć bez hasła, przyciskiem „Policz dashboard”.
 
 ### Testy, które muszą być od początku
 

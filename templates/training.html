@@ -31,6 +31,9 @@
         <div class="sub" x-show="tState.card.short" x-text="'Gorszy dzień? Wystarczy 20 min marszu.'"></div>
         <div class="sub" x-show="tState.tomorrow" x-text="tTomorrow()"></div>
 
+        <div class="t-fresh"><small x-text="tFresh()"></small>
+            <button type="button" class="t-alt" :disabled="tBusy" @click="tRefresh()" x-text="tBusy ? 'Chwila…' : '↻ Odśwież z Garmina'"></button></div>
+
         <div class="t-ask" x-show="tState.prefs.mode !== 'pause'">
             <div>
                 <label>Jak się czujesz?</label>
@@ -174,7 +177,7 @@
         </form>
     </details>
     <p class="note">O powrocie do biegania i limicie wysiłku decyduje lekarz, nie aplikacja. Jeśli bierzesz leki obniżające tętno,
-        ważniejsza od tętna jest swobodna rozmowa. <span x-text="tFresh()"></span>
+        ważniejsza od tętna jest swobodna rozmowa.
         Pogoda: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0), jakość powietrza: CAMS.</p>
 </div>
 </template>

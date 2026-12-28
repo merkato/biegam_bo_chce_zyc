@@ -56,6 +56,11 @@ CREATE TABLE IF NOT EXISTS web_sessions (
     email       TEXT NOT NULL,
     expires_at  REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS devices (
+    token_hash  TEXT PRIMARY KEY,        -- sha256 ciasteczka zapamiętanego urządzenia
+    email       TEXT NOT NULL,
+    expires_at  REAL NOT NULL
+);
 CREATE TABLE IF NOT EXISTS nutrition_plans (
     email       TEXT NOT NULL,
     start       TEXT NOT NULL,           -- dzień gotowania (YYYY-MM-DD)
@@ -360,6 +365,31 @@ def web_session_email(token_hash: str) -> str | None:
 def delete_web_session(token_hash: str) -> None:
     with connect() as db:
         db.execute("DELETE FROM web_sessions WHERE token_hash=?", (token_hash,))
+
+
+# --- zapamiętane urządzenia ---------------------------------------------------
+
+def save_device(token_hash: str, email: str, expires_at: float) -> None:
+    with connect() as db:
+        db.execute("DELETE FROM devices WHERE expires_at < ?", (time.time(),))
+        db.execute("INSERT INTO devices VALUES (?, ?, ?)", (token_hash, email, expires_at))
+
+
+def device_email(token_hash: str) -> str | None:
+    with connect() as db:
+        row = db.execute("SELECT email FROM devices WHERE token_hash=? AND expires_at >= ?",
+                         (token_hash, time.time())).fetchone()
+    return row["email"] if row else None
+
+
+def delete_device(token_hash: str) -> None:
+    with connect() as db:
+        db.execute("DELETE FROM devices WHERE token_hash=?", (token_hash,))
+
+
+def delete_devices(email: str) -> None:
+    with connect() as db:
+        db.execute("DELETE FROM devices WHERE email=?", (email,))
 
 
 # --- trening: plany, grafik, dni --------------------------------------------

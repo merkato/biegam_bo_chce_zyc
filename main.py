@@ -2,9 +2,10 @@ import base64
 import binascii
 import logging
 import threading
+from contextlib import contextmanager
 from datetime import date
 
-from fastapi import FastAPI, Form, Header, HTTPException, Request
+from fastapi import Cookie, FastAPI, Form, Header, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 from garminconnect import (
@@ -40,12 +41,61 @@ async def read_root(request: Request):
     return templates.TemplateResponse(request=request, name="index.html", context={"request": request})
 
 
+# Prefiks __Host-: ciasteczko tylko po HTTPS i tylko dla tej domeny, więc sąsiednia
+# subdomena współdzielonego hostingu go nie podmieni.
+DEVICE_COOKIE = "__Host-biegam"
+
+
+def _set_device_cookie(response: Response, token: str) -> None:
+    response.set_cookie(DEVICE_COOKIE, token, max_age=gs.DEVICE_TTL_S, path="/", secure=True, httponly=True,
+                        samesite="strict")
+
+
+def _clear_device_cookie(response: Response) -> None:
+    response.delete_cookie(DEVICE_COOKIE, path="/", secure=True, httponly=True, samesite="strict")
+
+
+def _check_cooldown() -> None:
+    wait = gs.cooldown_remaining()
+    if wait > 0:
+        raise HTTPException(429, f"Garmin ograniczył zapytania. Spróbuj ponownie za ok. {wait // 60 + 1} min.")
+
+
+@contextmanager
+def _garmin(email: str, with_password: bool):
+    """Jedna praca z Garminem naraz i wspólne tłumaczenie jego błędów na HTTP."""
+    if not _analysis_lock.acquire(blocking=False):
+        raise HTTPException(429, "Trwa inna analiza. Poczekaj chwilę.")
+    try:
+        yield
+    except HTTPException:
+        raise
+    except GarminConnectTooManyRequestsError:
+        gs.start_cooldown()
+        raise HTTPException(429, "Garmin ograniczył zapytania (429). Odczekaj ok. 30 min.")
+    except GarminConnectAuthenticationError:
+        gs.drop_session(email)
+        if with_password:
+            raise HTTPException(401, "Logowanie do Garmin Connect nie powiodło się (błędne dane lub wygasła sesja).")
+        # 403, a nie 401: sesja przeglądarki jest dobra, to Garmin chce hasła
+        raise HTTPException(403, "Garmin prosi o ponowne logowanie. Wyloguj się i zaloguj hasłem.")
+    except GarminConnectConnectionError:
+        log.exception("Błąd połączenia z Garmin Connect")
+        raise HTTPException(502, "Garmin Connect nie odpowiada poprawnie. Spróbuj później.")
+    except Exception:
+        log.exception("Nieoczekiwany błąd pracy z Garminem")
+        raise HTTPException(500, "Wewnętrzny błąd analizy. Szczegóły w logach serwera.")
+    finally:
+        _analysis_lock.release()
+
+
 # Zwykłe `def` (nie `async`): FastAPI uruchomi je w puli wątków, więc blokujące
 # zapytania do Garmina nie zatrzymują pętli zdarzeń ani heartbeatu workera.
 @app.post("/api/analyze")
 def analyze_garmin(
-    email: str = Form(...),
-    password: str = Form(...),
+    response: Response,
+    email: str = Form(""),
+    password: str = Form(""),            # puste = sesja z zapamiętanego urządzenia (nagłówek Authorization)
     start_date: str = Form(...),
     end_date: str = Form(...),
     user_hr_rest: int = Form(None),
@@ -53,10 +103,11 @@ def analyze_garmin(
     hr_cap: int = Form(None),
     waist_cm: float = Form(None),
     hr_remembered: bool = Form(False),   # tętna z pamięci starej wersji strony, nie wpisane teraz
+    remember: bool = Form(False),        # „Zapamiętaj to urządzenie”
+    authorization: str = Header(None),
+    device: str = Cookie(None, alias=DEVICE_COOKIE),
 ):
-    wait = gs.cooldown_remaining()
-    if wait > 0:
-        raise HTTPException(429, f"Garmin ograniczył zapytania. Spróbuj ponownie za ok. {wait // 60 + 1} min.")
+    _check_cooldown()
     try:
         start_d, end_d = date.fromisoformat(start_date), date.fromisoformat(end_date)
     except ValueError:
@@ -68,32 +119,21 @@ def analyze_garmin(
         training.check(limits)           # przed logowaniem, żeby literówka nie kosztowała zapytań
     except ValueError as e:
         raise HTTPException(422, str(e))
-    email = email.strip().lower()
-    if not _analysis_lock.acquire(blocking=False):
-        raise HTTPException(429, "Trwa inna analiza. Poczekaj chwilę.")
-    try:
-        return _analyze(email, password, start_d, end_d, limits, hr_remembered, waist_cm)
-    except HTTPException:
-        raise
-    except GarminConnectTooManyRequestsError:
-        gs.start_cooldown()
-        raise HTTPException(429, "Garmin ograniczył zapytania (429). Odczekaj ok. 30 min.")
-    except GarminConnectAuthenticationError:
-        gs.drop_session(email)
-        raise HTTPException(401, "Logowanie do Garmin Connect nie powiodło się (błędne dane lub wygasła sesja).")
-    except GarminConnectConnectionError:
-        log.exception("Błąd połączenia z Garmin Connect")
-        raise HTTPException(502, "Garmin Connect nie odpowiada poprawnie. Spróbuj później.")
-    except Exception:
-        log.exception("Nieoczekiwany błąd analizy")
-        raise HTTPException(500, "Wewnętrzny błąd analizy. Szczegóły w logach serwera.")
-    finally:
-        _analysis_lock.release()
+    email = email.strip().lower() if password else _user(authorization)
+    with _garmin(email, bool(password)):
+        result = _analyze(email, password, start_d, end_d, limits, hr_remembered, waist_cm)
+    if password:                         # o zapamiętaniu decyduje każde logowanie hasłem od nowa
+        gs.forget_device(device)
+        if remember:
+            _set_device_cookie(response, gs.remember_device(email))
+        elif device:
+            _clear_device_cookie(response)
+    return result
 
 
 def _analyze(email: str, password: str, start: date, end: date, limits: dict, hr_remembered: bool,
              waist_cm: float | None) -> dict:
-    client = gs.get_client(email, password)
+    client = gs.get_client(email, password) if password else gs.resume_client(email)
     # Dopiero po zalogowaniu: ustawienia zmienia tylko właściciel konta.
     try:
         settings = training.merge(email, limits, only_missing=hr_remembered)
@@ -411,7 +451,36 @@ def nutrition_lookup(body: LookupIn, authorization: str = Header(None)):
 
 
 # --- moduł treningowy ---------------------------------------------------------
-# Jak żywienie: token sesji, tylko baza, zero zapytań do Garmina.
+# Jak żywienie: token sesji i tylko baza. Do Garmina pyta wyłącznie `refresh`, po kliknięciu.
+
+REFRESH_BUDGET = 15
+
+
+@app.post("/api/training/refresh")
+def training_refresh(authorization: str = Header(None)):
+    """Świeże aktywności, tętno spoczynkowe i HRV bez pełnej analizy i bez hasła."""
+    email = _user(authorization)
+    age = sync.recent_age(email)
+    if age < sync.REFRESH_S:                       # nie logujemy się po nic
+        left = int((sync.REFRESH_S - age) // 60) + 1
+        return {"state": training.state(email, date.today()), "calls": 0,
+                "note": f"Dane są świeże. Następne odświeżenie za {left} min."}
+    _check_cooldown()
+    report = sync.SyncReport()
+    with _garmin(email, with_password=False):
+        client = gs.resume_client(email)
+        gw = gs.Gateway(client, REFRESH_BUDGET)
+        try:
+            sync.sync_recent(gw, email, report)
+        finally:
+            if gw.calls:
+                gs.persist_tokens(email, client)
+            log.info("Odświeżenie: %d zapytań do Garmina", gw.calls)
+    state = training.state(email, date.today())
+    if state["today"] not in (state["fitness"]["last"]["rhr"], state["fitness"]["last"]["hrv"]):
+        report.notes.append("Garmin nie ma jeszcze danych z tej nocy: zsynchronizuj zegarek z telefonem i odśwież za 15 min.")
+    return {"state": state, "calls": report.calls, "note": " ".join(["Dane odświeżone.", *report.notes])}
+
 
 class TrainingSettingsIn(_Body):
     """Komplet pól (wszystkie wymagane): null = brak limitu / wykrywaj automatycznie."""
@@ -492,9 +561,20 @@ def training_move(body: TrainingMoveIn, authorization: str = Header(None)):
     return training.state(email, date.today())
 
 
+@app.post("/api/resume")
+def resume(device: str = Cookie(None, alias=DEVICE_COOKIE)):
+    """Sesja dla zapamiętanego urządzenia. Bez zapytań do Garmina; `null` = trzeba się zalogować."""
+    email = gs.device_email(device)
+    return {"session": gs.issue_web_session(email) if email else None, "email": email}
+
+
 @app.post("/api/logout")
-def logout(authorization: str = Header(None)):
+def logout(response: Response, authorization: str = Header(None),
+           device: str = Cookie(None, alias=DEVICE_COOKIE)):
     token = (authorization or "").removeprefix("Bearer ").strip()
     if token:
         gs.end_web_session(token)
+    if device:
+        gs.forget_device(device)
+        _clear_device_cookie(response)
     return {"ok": True}
