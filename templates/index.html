@@ -128,7 +128,9 @@
         .t-night { display: flex; gap: 4px; align-items: center; } .t-night input { min-width: 0; padding: 7px; }
         @media (max-width: 600px) { .t-shift { grid-template-columns: 74px 1fr; } .t-shift .t-night { grid-column: 2; } }
         .t-btns { display: flex; flex-wrap: wrap; gap: 8px; } .t-btns button { width: auto; } button.t-alt { background: #dfe7f0; color: #2c3e50; }
-        .t-place { display: flex; gap: 10px; align-items: center; max-width: 460px; }
+        .t-place { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; } .t-place input[type=text] { flex: 1 1 180px; max-width: 280px; } .t-place button { width: auto; margin-top: 5px; }
+        .t-placebox { margin-bottom: 10px; } .t-placebox small { color: #555; } .t-found { display: block; width: auto; margin: 6px 0 0; font-weight: normal; text-align: left; }
+        .t-wx { margin-top: 6px; color: #1f5f8b; font-size: .92em; }
         .n-pantry-add { display: grid; grid-template-columns: minmax(0, 320px) 90px auto; gap: 8px; align-items: center; justify-content: start; } .n-pantry-item.empty { color: #b45309; }
         .n-receipt { margin-top: 10px; border-top: 1px solid #eee; padding-top: 6px; } .n-receipt h4 { margin: 0 0 4px; }
         .n-rcpt { border-collapse: collapse; font-size: .85em; margin: 6px 0; } .n-rcpt td, .n-rcpt th { border-bottom: 1px solid #eee; padding: 3px 6px; text-align: left; vertical-align: top; }

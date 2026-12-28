@@ -5,7 +5,7 @@ function trainingMixin() {
     return {
         tState: null, tBusy: false, tErr: '', tMsg: '',
         tForm: { hr_cap: '', hr_rest: '', hr_max: '' },
-        tPrefs: { places: [], d8: {}, d12: {} }, tWeek: { monday: '', days: [], place: '' },
+        tFound: null, tPrefs: { places: [], d8: {}, d12: {} }, tWeek: { monday: '', days: [], place: '' },
         tModes: { pause: ['Pauza', 'bez treningów'], return: ['Powrót', 'marsz, marszobieg, bieg'],
                   base: ['Baza', 'spokojne biegi'], build: ['Rozwój', 'baza i jeden akcent'] },
 
@@ -37,17 +37,36 @@ function trainingMixin() {
             return { pause: 'Plan w pauzie', alarm: 'Bez treningu', no_schedule: 'Brak grafiku', rest: 'Odpoczynek',
                      optional: 'Odpoczynek albo spacer', done: 'Zrobione', active: 'Zrobione: dziś był ruch' }[c.status] || name;
         },
-        tCardClass() { return { alarm: 'alert', walk: 'warn', done: 'good', active: 'good', train: 'good' }[this.tState.card.status] || ''; },
+        tCardClass() { return { alarm: 'alert', walk: 'warn', rest: '', done: 'good', active: 'good', train: 'good' }[this.tState.card.status] || ''; },
         tWindow(w) {
             if (!w) return '';
             if (w.when === 'day') return `Koniec do ${w.to}.`;
             return (w.when === 'morning' ? 'Rano ' : 'Po pracy ') + (w.to ? `${w.from}–${w.to}.` : `od ${w.from}.`);
         },
+        tWeather(s) {
+            const w = s.weather;
+            if (!w) return '';
+            const warn = w.level === 'out' ? ' ⚠ Na razie nie na zewnątrz: ' + w.notes.join(', ') + '.' : '';
+            return `${w.level === 'out' ? 'Prognoza' : 'Najlepiej'} ${w.from}–${w.to}: ${w.text}.${warn}`;
+        },
+        tNoWeather() {
+            const st = this.tState;
+            if (st.card.status !== 'train' && st.card.status !== 'walk') return '';
+            return { no_place: 'Bez pogody: wybierz miejsce w grafiku tygodnia.', no_coords: 'Bez pogody: w ustawieniach planu kliknij „Znajdź” przy miejscu.',
+                     down: 'Bez pogody: serwis nie odpowiada. Sprawdź warunki za oknem.' }[st.weather] || '';
+        },
+        tFindPlace(i) {
+            return this.tRun(async () => {
+                const r = await this.nApi('/api/training/place/search', { query: this.tPrefs.places[i].name || '' });
+                this.tFound = { i, places: r.places };
+            });
+        },
+        tPickPlace(p, f) { p.lat = f.lat; p.lon = f.lon; p.label = f.label; this.tFound = null; },
         tTomorrow() {
             const t = this.tState.tomorrow;
             if (!t) return '';
             if (t.no_schedule) return 'Jutro: wpisz grafik na nowy tydzień.';
-            return 'Jutro: ' + (t.session ? `${t.session.name}. ${this.tWindow(t.session.window)}` : 'odpoczynek.');
+            return 'Jutro: ' + (t.session ? `${t.session.name}. ${t.session.weather ? this.tWeather(t.session) : this.tWindow(t.session.window)}` : 'odpoczynek.');
         },
         tStatus(d) {
             const min = d.minutes ? ` (${d.minutes} min)` : '';
@@ -97,7 +116,7 @@ function trainingMixin() {
             return this.tRun(async () => {
                 this.tApply(await this.nApi('/api/training/prefs', { ...p, earliest: p.earliest || null, sleep: p.sleep || null,
                     commute_min: Number(p.commute_min || 0), d8: hours(p.d8), d12: hours(p.d12) }));
-                this.tFillPrefs();
+                this.tFillPrefs(); this.tFound = null;
                 this.tMsg = 'Ustawienia zapisane.';
             });
         },

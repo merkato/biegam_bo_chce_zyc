@@ -53,3 +53,21 @@ windows:
   before_sleep_min: 90
   before_night_min: 180
   min_sleep_h: 6.5
+weather:                    # progi startowe z rozsądku, do korekty po pierwszych tygodniach
+  timeout_s: 5
+  cache_min: 60
+  retry_min: 5              # po awarii nie próbujemy od razu przy każdym kliknięciu
+  stale_h: 6                # starsza prognoza z pamięci już się nie liczy
+  gust_out: 70
+  heat_out: 32              # temperatury odczuwalne
+  heat_ease: 27
+  cold_easy: -8
+  cold_out: -15
+  ice_temp: 1
+  ice_rain: 0.2             # mm w ostatnich 12 h
+  aqi_ease: 60              # europejski indeks jakości powietrza
+  aqi_out: 80
+  ease_factor: 0.7
+  switch_cost: 25           # o tyle lepsza musi być druga pora, żeby ją zaproponować zamiast ulubionej
+  day_from: "07:00"         # dzień wolny: w tych godzinach szukamy pory
+  day_to: "21:00"

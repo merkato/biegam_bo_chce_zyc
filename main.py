@@ -22,6 +22,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from nutrition import catalog, finder, pantry, prefs, proposals, service
 from training import schema as training_schema
 from training import service as training
+from training import weather as training_weather
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("biegam")
@@ -436,6 +437,16 @@ def training_prefs(body: training_schema.Prefs, authorization: str = Header(None
     email = _user(authorization)
     _nutrition(training.save_prefs, email, date.today(), body)
     return training.state(email, date.today())
+
+
+class PlaceSearchIn(_Body):
+    query: str = Field(max_length=80)
+
+
+@app.post("/api/training/place/search")
+def training_place_search(body: PlaceSearchIn, authorization: str = Header(None)):
+    _user(authorization)
+    return {"places": _nutrition(training_weather.search_place, body.query)}
 
 
 class TrainingWeekIn(_Body):

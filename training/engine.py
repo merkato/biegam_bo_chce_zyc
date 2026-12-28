@@ -437,6 +437,16 @@ def move_options(plan: dict, day: date, today: date, ctx: Context) -> dict[date,
     return out
 
 
+def refit(s: dict, kind: str, win: dict) -> dict | None:
+    """Ten sam trening w innym oknie tego dnia, nigdy dłuższy. None = nie mieści się."""
+    base = {k: v for k, v in s.items() if k != "window"}
+    fit = _fit(base, kind, [win])
+    if fit is None:
+        return None
+    out = trim(fit[0], s["total"])
+    return out if out["run_min"] <= s["run_min"] else None
+
+
 # --- decyzja na dziś ------------------------------------------------------------------
 
 def signals(fit: dict, feeling: str | None, today: date) -> tuple[list[str], list[str]]:
@@ -507,3 +517,21 @@ def decide(planned: dict | None, kind: str, yellow: list[str], feeling: str | No
     if s["kind"] == "walk" and planned["kind"] != "walk":
         return out("walk", s, eased, "Dziś zamiast biegu wystarczy marsz.")
     return out("train", s, eased)
+
+
+def apply_weather(res: dict, slot: dict | None, indoor: bool) -> dict:
+    """Łagodzi decyzję dnia według najlepszej pory (`weather.best_slot`). Bez prognozy nic nie zmienia."""
+    if slot is None or res["session"] is None or res["status"] not in ("train", "walk", "optional"):
+        return {**res, "indoor": False}
+    s, eased, note = res["session"], list(res["eased"]), ", ".join(slot["notes"])
+    if slot["level"] == "out":
+        if indoor:
+            return {**res, "indoor": True, "session": easier(s), "eased": eased + [f"pod dachem zamiast na zewnątrz: {note}"]}
+        return {**res, "status": "rest", "session": None, "indoor": False,
+                "why": f"Pogoda nie pozwala wyjść: {note}. Przełóż trening albo odpocznij."}
+    new = easier(s) if slot["easy"] else s
+    if slot["level"] == "ease":
+        new = trim(new, int(config().weather.ease_factor * s["total"]))
+    if new["total"] < s["total"] or new["run_min"] < s["run_min"] or new["kind"] != s["kind"]:
+        eased.append(f"pogoda: {note} (było: {s['name'].lower()})")
+    return {**res, "session": new, "eased": eased, "indoor": False}

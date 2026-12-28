@@ -26,6 +26,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 import garmin_session as gs  # noqa: E402
 import main  # noqa: E402
 import store  # noqa: E402
+from training import weather  # noqa: E402
 
 TODAY = date.today()
 PASSWORD = "dobre-haslo"
@@ -241,6 +242,15 @@ def isolated_store(tmp_path, monkeypatch):
     monkeypatch.setattr(gs, "MIN_INTERVAL_S", 0)
     monkeypatch.setattr(gs, "JITTER_S", 0)
     yield
+
+
+@pytest.fixture(autouse=True)
+def no_weather_network(monkeypatch):
+    """Testy nigdy nie pytają Open-Meteo; test pogody podstawia własne `_get`."""
+    def refuse(url, params):
+        raise OSError("sieć w testach wyłączona")
+    monkeypatch.setattr(weather, "_get", refuse)
+    weather._failed.clear()
 
 
 @pytest.fixture

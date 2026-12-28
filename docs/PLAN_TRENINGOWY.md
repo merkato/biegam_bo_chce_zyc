@@ -1,6 +1,6 @@
 # Moduł treningowy – własny plan zamiast „Sugestii na dziś”
 
-Stan: **etapy 1 i 2 gotowe** (28.12.2026), reszta to projekt.
+Stan: **etapy 1–3 gotowe** (28.12.2026), reszta to projekt.
 
 Cel: aplikacja sama układa tydzień treningów i codziennie mówi, co dziś zrobić i dlaczego.
 Bierze pod uwagę aktualną formę i zmęczenie, pogodę oraz czas, jaki zostawia praca.
@@ -19,7 +19,7 @@ Projekt zakłada odpowiedzi z kolumny „Przyjęte”. Zmiana którejkolwiek nie
 | # | Pytanie | Przyjęte | Inne możliwości |
 |---|---|---|---|
 | 1 | Skąd sytuacja zawodowa? | ✅ **Ustalone:** grafik wpisywany na każdy tydzień (zmiany 8 h i 12 h, także nocne) | – |
-| 2 | Pogoda | ✅ **Ustalone:** miejsce wybierane na dany tydzień z listy własnych miejsc. Przyjęte: Open-Meteo, współrzędne środka miejscowości | Bez pogody |
+| 2 | Pogoda | ✅ **Ustalone:** miejsce wybierane na dany tydzień z listy własnych miejsc, Open-Meteo, współrzędne środka miejscowości | Bez pogody |
 | 3 | Gdzie trening? | Najpierw tylko w aplikacji, zegarek w etapie 5 | Od razu na zegarek |
 | 4 | Poranne odświeżanie | Przycisk „Odśwież”, na zapamiętanym urządzeniu bez hasła (etap 4) | Codzienne logowanie hasłem |
 | 5 | Cel | ✅ **Ustalone:** 3 treningi w tygodniu, z czasem do 4. Przyjęte: regularność i baza tlenowa | Konkretny start z datą (osobny etap) |
@@ -233,7 +233,7 @@ a dashboard pokazuje tętno spoczynkowe, HRV i wagę (`analysis.no_training`).
   współrzędne środka miejscowości (nie adresu), bez konta i identyfikatorów. Bez zaokrąglania do 0,1°: w górach
   przesunięcie o kilka kilometrów zmienia wysokość, a z nią temperaturę.
 - Miejsce ma znacznik „górzyste”: trening sterowany tylko tętnem, bez tempa, a przy podbiegach marsz.
-- Pamięć podręczna 1 h, timeout 5 s. Dochodzi zależność `httpx` w `requirements.txt` (dziś wpisany tylko w `requirements-dev.txt`).
+- Pamięć podręczna 1 h, timeout 5 s, po awarii 5 min przerwy; prognoza z pamięci liczy się najwyżej 6 h. Wystarcza biblioteka standardowa.
 
 ### Poranne odświeżanie (etap 4)
 
@@ -325,7 +325,7 @@ Każdy etap to osobny commit z testami i działa bez następnych.
 |---|---|---|
 | **1. Fundament** ✅ | Ustawienia na serwerze, `fitness_state`, wejście do zakładek mimo braku treningów | Limit tętna przeżywa logowanie z nowej przeglądarki; puste konto nie daje błędu |
 | **2. Plan i karta „Dziś”** ✅ | Tryby, drabina, układanie tygodnia, grafik, sygnały, samopoczucie, zakładka | Plan bez pogody nadaje się do codziennego użytku |
-| **3. Pogoda** | Open-Meteo, wybór godziny, wariant pod dachem | Awaria serwisu nie zmienia planu |
+| **3. Pogoda** ✅ | Open-Meteo, wybór godziny, wariant pod dachem | Awaria serwisu nie zmienia planu |
 | **4. Poranek** | „Zapamiętaj to urządzenie”, `refresh` | Świeża karta jednym kliknięciem, ≤3 zapytania w typowym przypadku |
 | **5. Zegarek** | Wysyłka i wycofanie treningu | Sprawdzone na prawdziwym zegarku |
 | **6. Połączenie z żywieniem** | Typ dnia z planu treningowego | Pudełka większe tylko w dni ≥300 kcal |
@@ -343,6 +343,17 @@ Później, jeśli będzie potrzeba: cel startowy z datą, temperatura z czasu bi
 - Rano w trybie Baza dłuższy marsz na początek skraca bieg, a nie wydłuża treningu (limit +10%).
 - Bez położenia nie znamy zachodu słońca: ostrzeżenie o zmroku działa według pory roku, dokładnie dopiero z pogodą (etap 3).
 - Na później: orientacyjne tempo na karcie oraz „dostęp do bieżni i rowerka” (razem z pogodą).
+
+### Uściślenia z etapu 3
+
+- Położenie miejsca wybiera się z wyszukiwarki Open-Meteo. Trafia do niej tylko wpisana nazwa miejscowości.
+- Pogoda nie zmienia zapisanego planu. Przy wyświetlaniu wybiera porę i może trening złagodzić, a zmianę dnia tylko podpowiada
+  (przy „Przełóż na” widać prognozę).
+- O ocenie decyduje najgorsza godzina treningu. Pora z planu zostaje, chyba że druga jest wyraźnie lepsza (`switch_cost`).
+- W dzień wolny pory szukamy między 7:00 a 21:00. Bez wpisanych godzin zmiany pory nie zgadujemy.
+- Marznący deszcz też oznacza „nie na zewnątrz”. Śliskość zniechęca do danej godziny i daje ostrzeżenie, ale nie zakazuje.
+- Po wykonanym treningu pogoda niczego już nie zmienia na karcie.
+- Zmrok pochodzi z prognozy; bez niej działa ostrzeżenie według pory roku.
 
 ### Testy, które muszą być od początku
 

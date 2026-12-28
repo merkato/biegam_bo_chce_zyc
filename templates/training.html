@@ -16,7 +16,8 @@
             <div>
                 <div class="t-steps" x-text="tState.card.session.text"></div>
                 <div class="sub">Tętno do <b x-text="tState.card.session.hr_max"></b> i swobodna rozmowa pełnymi zdaniami.
-                    <span x-text="tWindow(tState.card.session.window)"></span></div>
+                    <span x-show="!tState.card.session.weather" x-text="tWindow(tState.card.session.window)"></span></div>
+                <div class="t-wx" x-show="tState.card.session.weather" x-text="tWeather(tState.card.session)"></div>
             </div>
         </template>
         <div class="sub" x-show="tState.card.why" x-text="tState.card.why"></div>
@@ -26,6 +27,7 @@
             <div class="n-warn"><b>Przerwij wysiłek i skontaktuj się z lekarzem.</b> Ból w klatce, omdlenie, duszność w spoczynku
                 lub nagłe pogorszenie: dzwoń pod 112. Plan jest w pauzie, dopóki sam nie zmienisz trybu.</div>
         </template>
+        <div class="n-hint" x-show="tNoWeather()" x-text="tNoWeather()"></div>
         <div class="sub" x-show="tState.card.short" x-text="'Gorszy dzień? Wystarczy 20 min marszu.'"></div>
         <div class="sub" x-show="tState.tomorrow" x-text="tTomorrow()"></div>
 
@@ -52,7 +54,7 @@
                 <label for="t-move">Przełóż na</label>
                 <select id="t-move" :disabled="tBusy" @change="tMove($event.target.value)">
                     <option value="">bez zmian</option>
-                    <template x-for="d in tState.card.move_to" :key="d"><option :value="d" x-text="fmtDay(d)"></option></template>
+                    <template x-for="d in tState.card.move_to" :key="d"><option :value="d" x-text="fmtDay(d) + (tState.card.move_weather[d] ? ' · ' + tState.card.move_weather[d] : '')"></option></template>
                 </select>
             </div>
         </div>
@@ -68,7 +70,8 @@
                 <tr :class="{today: d.date === tState.today}">
                     <td><b x-text="fmtDay(d.date)"></b><br><small x-text="d.kind || ''"></small></td>
                     <td><template x-if="d.session"><div><b x-text="d.session.name"></b><br><small x-text="d.session.text"></small>
-                            <small x-show="d.session.window" x-text="' · ' + tWindow(d.session.window)"></small></div></template>
+                            <small x-show="d.session.window && !d.session.weather" x-text="' · ' + tWindow(d.session.window)"></small>
+                            <template x-if="d.session.weather"><div class="t-wx" x-text="tWeather(d.session)"></div></template></div></template>
                         <span x-show="!d.session" x-text="d.status === 'extra' ? 'ruch poza planem' : 'odpoczynek'" style="color: #7f8c8d;"></span></td>
                     <td x-text="tStatus(d)"></td>
                 </tr>
@@ -134,11 +137,22 @@
                 Lekarz zgodził się na mocniejsze odcinki mimo limitu tętna</label>
             <label>Miejsca</label>
             <template x-for="(p, i) in tPrefs.places" :key="i">
-                <div class="t-place"><input type="text" maxlength="40" required x-model="p.name" placeholder="nazwa" aria-label="Nazwa miejsca">
-                    <label class="n-check"><input type="checkbox" x-model="p.hilly"> góry</label>
-                    <a href="#" @click.prevent="tPrefs.places.splice(i, 1)">usuń</a></div>
+                <div class="t-placebox">
+                    <div class="t-place"><input type="text" maxlength="40" required x-model="p.name" placeholder="nazwa miejscowości" aria-label="Nazwa miejsca">
+                        <button type="button" class="t-alt" :disabled="tBusy" @click="tFindPlace(i)">Znajdź</button>
+                        <label class="n-check"><input type="checkbox" x-model="p.hilly"> góry</label>
+                        <a href="#" @click.prevent="tPrefs.places.splice(i, 1); tFound = null">usuń</a></div>
+                    <small x-text="p.lat == null ? 'bez położenia: karta nie pokaże pogody' : '📍 ' + (p.label || p.lat + ', ' + p.lon)"></small>
+                    <template x-if="tFound && tFound.i === i"><div>
+                        <small x-show="!tFound.places.length">Nic nie znalazłem. Spróbuj nazwy większej miejscowości obok.</small>
+                        <template x-for="f in tFound.places" :key="f.lat + ',' + f.lon">
+                            <button type="button" class="t-alt t-found" @click="tPickPlace(p, f)" x-text="f.label + (f.elevation != null ? ' · ' + Math.round(f.elevation) + ' m n.p.m.' : '')"></button></template>
+                    </div></template>
+                </div>
             </template>
-            <a href="#" @click.prevent="tPrefs.places.push({name: '', hilly: false})">+ dodaj miejsce</a>
+            <a href="#" @click.prevent="tPrefs.places.push({name: '', hilly: false, lat: null, lon: null, label: ''})">+ dodaj miejsce</a>
+            <p class="t-note">„Znajdź” wysyła wpisaną nazwę, a prognoza współrzędne środka miejscowości do serwisu Open-Meteo. Bez Twoich danych i dokładnego adresu.</p>
+            <label class="n-check"><input type="checkbox" x-model="tPrefs.indoor"> Mam dostęp do bieżni albo rowerka (na złą pogodę)</label>
             <button type="submit" :disabled="tBusy">Zapisz ustawienia</button>
         </form>
     </details>
@@ -160,6 +174,7 @@
         </form>
     </details>
     <p class="note">O powrocie do biegania i limicie wysiłku decyduje lekarz, nie aplikacja. Jeśli bierzesz leki obniżające tętno,
-        ważniejsza od tętna jest swobodna rozmowa. <span x-text="tFresh()"></span></p>
+        ważniejsza od tętna jest swobodna rozmowa. <span x-text="tFresh()"></span>
+        Pogoda: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0), jakość powietrza: CAMS.</p>
 </div>
 </template>

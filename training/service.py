@@ -6,13 +6,13 @@ odpowiedzi. Żadnych zapytań do Garmina.
 Limity tętna: puste pole w formularzu analizy nigdy niczego nie kasuje – inaczej logowanie
 z nowego telefonu po cichu usunęłoby limit od lekarza. Kasuje tylko zakładka „Trening”.
 """
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 import analysis
 import fitness
 import store
 
-from . import engine
+from . import engine, weather
 from .schema import Prefs, Week, config
 
 SETTINGS_META = "training_settings"
@@ -143,6 +143,17 @@ class _Data:
             self.prefs, self.logs, today, self.limits["hr_cap"], self.fit["kpi"].get("decoupling"))
         self.feeling = (self.days.get(today.isoformat()) or {}).get("feeling")
         self.yellow, self.notes = engine.signals(self.fit, self.feeling, today)
+        self._forecasts: dict[tuple, dict | None] = {}
+
+    def forecast(self, d: date) -> dict | None:
+        """Prognoza dla miejsca z tygodnia dnia `d` (raz na żądanie)."""
+        p = _place(self, d)
+        if self.mode == "pause" or not p or p["lat"] is None or p["lon"] is None:
+            return None
+        key = (p["lat"], p["lon"])
+        if key not in self._forecasts:
+            self._forecasts[key] = weather.forecast(*key)
+        return self._forecasts[key]
 
     def sessions(self) -> dict[date, dict]:
         return {date.fromisoformat(d): s for p in self.plans.values() for d, s in p["sessions"].items()}
@@ -213,6 +224,58 @@ def move(email: str, today: date, to: date) -> None:
     store.save_training("training_plans", email, data.mon.isoformat(), plan)
 
 
+def _slots(data: _Data, d: date, s: dict) -> list[tuple[dict, dict, dict | None]]:
+    """Możliwe pory dnia `d` z oceną pogody: [(ocena, trening w tej porze, okno)], planowana pora pierwsza."""
+    hours, w = data.forecast(d), config().weather
+    if hours is None or d not in data.shifts:
+        return []
+    kind, now, chosen = engine.day_kind(d, data.shifts), weather.now(), s.get("window")
+    yesterday = data.sessions().get(d - timedelta(days=1))
+    evening_before = bool(yesterday and (yesterday.get("window") or {}).get("when") != "morning")
+    wins = engine.windows(d, data.shifts, data.prefs, evening_before)
+    if wins is None:
+        if kind in ("d8", "d12"):
+            return []                              # nie znamy godzin zmiany, więc nie zgadujemy pory
+        wins = [None]
+    out = []
+    for win in sorted(wins, key=lambda x: (x or {}).get("when") != (chosen or {}).get("when")):
+        same = win is None or (chosen or {}).get("when") == win["when"]
+        fitted = s if same else engine.refit(s, kind, win)
+        if fitted is None:
+            continue
+        a, b = (win or {}).get("from") or w.day_from, (win or {}).get("to") or w.day_to
+        at = lambda hhmm: datetime.fromisoformat(f"{d}T{hhmm}")
+        start, end = at(a), at(b)
+        if end <= start:                           # sen po północy
+            end = at("23:59")
+        if d == now.date():
+            start = max(start, now.replace(second=0, microsecond=0) + timedelta(minutes=1))
+        slot = weather.best_slot(hours, start, end, fitted["total"])
+        if slot:
+            out.append((slot, fitted, win))
+    return out
+
+
+def _pick(slots: list[tuple]) -> tuple | None:
+    """Planowana pora, chyba że druga jest wyraźnie lepsza."""
+    if not slots:
+        return None
+    best = min(slots, key=lambda x: x[0]["cost"])
+    return best if best[0]["cost"] + config().weather.switch_cost <= slots[0][0]["cost"] else slots[0]
+
+
+def _forecast_status(data: _Data, d: date) -> str:
+    """ok / off (pauza) / no_place / no_coords / down – żeby karta mówiła, czemu nie ma pogody."""
+    if data.mode == "pause":
+        return "off"
+    p = _place(data, d)
+    if not p:
+        return "no_place"
+    if p["lat"] is None or p["lon"] is None:
+        return "no_coords"
+    return "ok" if data.forecast(d) is not None else "down"
+
+
 def _dark(d: date, win: dict | None) -> bool:
     """Bez położenia nie znamy zachodu słońca, więc ostrożnie: w półroczu zimowym szerzej."""
     if not win or not (win["from"] or win["to"]):
@@ -223,13 +286,17 @@ def _dark(d: date, win: dict | None) -> bool:
     return win["when"] == "evening" and (win["to"] or "23:59") > ("16:00" if winter else "20:30")
 
 
-def _show(data: _Data, d: date, s: dict | None, window: dict | None = None) -> dict | None:
+def _show(data: _Data, d: date, s: dict | None, window: dict | None = None, slot: dict | None = None) -> dict | None:
     """Trening do pokazania: opis i granica tętna liczone teraz, więc zawsze z aktualnym limitem."""
     if not s:
         return None
+    if slot:                                       # koniec według treningu po złagodzeniu
+        end = datetime.fromisoformat(f"{d}T{slot['from']}") + timedelta(minutes=s["total"])
+        slot = {**slot, "to": f"{end:%H:%M}"}
     return {**{k: s[k] for k in ("kind", "name", "total", "run_min", "step")}, "text": engine.describe(s),
             "hr_max": engine.hr_ceiling(s["kind"], data.limits["hr_cap"], data.fit["hr_rest"], data.fit["hr_max"]),
-            "window": window, "dark": _dark(d, window)}
+            "window": window, "dark": slot["dark"] if slot else _dark(d, window),
+            "weather": {k: slot[k] for k in ("from", "to", "level", "notes", "text")} if slot else None}
 
 
 def _place(data: _Data, d: date) -> dict | None:
@@ -242,28 +309,49 @@ def _today(data: _Data, plan: dict | None) -> dict:
     if data.prefs.mode == "pause":
         status = "alarm" if data.feeling == "alarm" else "pause"
         return {"status": status, "session": None, "planned": None, "eased": [], "why": "", "warnings": [],
-                "short": None, "move_to": []}
+                "short": None, "move_to": [], "indoor": False, "move_weather": {}}
     if plan is None:
         return {"status": "no_schedule", "session": None, "planned": None, "eased": [],
-                "why": "Wpisz grafik na ten tydzień, a ułożę plan.", "warnings": [], "short": None, "move_to": []}
+                "why": "Wpisz grafik na ten tydzień, a ułożę plan.", "warnings": [], "short": None, "move_to": [],
+                "indoor": False, "move_weather": {}}
     planned, kind = plan["sessions"].get(d.isoformat()), engine.day_kind(d, data.shifts)
-    res = engine.decide(planned, kind, data.yellow, data.feeling,
+    window, slot, changed = planned.get("window") if planned else None, None, None
+    basis = planned
+    slots = _slots(data, d, planned) if planned else []
+    if picked := _pick(slots):
+        slot, basis, new_window = picked
+        when = lambda w: (w or {}).get("when")
+        if when(new_window) != when(window):
+            changed = "Inna pora niż w planie: " + ("wtedy będzie lepsza pogoda." if when(slots[0][2]) == when(window)
+                                                    else "planowana już minęła.")
+        window = new_window
+    res = engine.decide(basis, kind, data.yellow, data.feeling,
                         (data.days.get(d.isoformat()) or {}).get("minutes"), data.ladder()["step"])
     log = data.logs.get(d)
     done = engine.is_done(res["session"] or planned, log) if planned else ("done" if d in data.trained() else None)
+    if done:                                       # po treningu pogoda niczego już nie zmienia
+        slot = None
+    elif slot is None and res["status"] == "optional" and (free := _pick(_slots(data, d, res["session"]))):
+        slot = free[0]
+    res = engine.apply_weather(res, slot, data.prefs.indoor)
     if done and res["status"] not in ("alarm", "rest"):
         res["status"] = done
     elif done and not planned:
         res["status"] = done
-    window = planned.get("window") if planned else None
-    shown, warnings = _show(data, d, res["session"], window), []
+    if res["indoor"]:
+        slot = None
+    shown, warnings = _show(data, d, res["session"], window, slot), []
+    if shown and slot:
+        warnings += [n[0].upper() + n[1:] + "." for n in slot["notes"] if not any(n in e for e in res["eased"])]
+        if changed and not done:
+            warnings.append(changed)
     if res["status"] in ("train", "walk"):
         warnings += data.notes
     place = _place(data, d)
     if shown and res["status"] == "train":
-        if shown["dark"]:
+        if shown["dark"] and not res["indoor"]:
             warnings.append("Po zmroku: oświetlona, znana trasa, czołówka i odblaski.")
-        if place and place["hilly"]:
+        if place and place["hilly"] and not res["indoor"]:
             warnings.append("W górach po zmroku nie biegaj w terenie: tylko oświetlona droga, choćby marszem." if shown["dark"]
                             else "W górach pilnuj tętna, nie tempa; pod górę marsz.")
     if log and log.over_cap is not False:
@@ -275,7 +363,18 @@ def _today(data: _Data, plan: dict | None) -> dict:
     return {**res, "session": shown, "planned": _show(data, d, planned), "warnings": warnings,
             "kind": engine.DAY_LABELS[kind],
             "short": _show(data, d, engine.walk(20)) if active and shown["total"] > 20 else None,
-            "move_to": [x.isoformat() for x in sorted(options)]}
+            "move_to": [x.isoformat() for x in sorted(options)],
+            "move_weather": {x.isoformat(): _brief(p[0]) for x, s in options.items() if (p := _pick(_slots(data, x, s)))}}
+
+
+def _brief(slot: dict) -> str:
+    return f"{slot['text']}; {', '.join(slot['notes'])}" if slot["level"] == "out" else slot["text"]
+
+
+def _planned_view(data: _Data, d: date, s: dict | None) -> dict | None:
+    """Trening z planu na przyszły dzień razem z prognozą (jeśli sięga tak daleko)."""
+    picked = _pick(_slots(data, d, s)) if s and d >= data.today else None
+    return _show(data, d, picked[1], picked[2], picked[0]) if picked else _show(data, d, s, s and s.get("window"))
 
 
 def _tomorrow(data: _Data, plan: dict | None) -> dict | None:
@@ -290,7 +389,7 @@ def _tomorrow(data: _Data, plan: dict | None) -> dict | None:
         s = engine.plan_week(d, d, data.context(d, planned_today))["sessions"].get(d.isoformat())
     else:
         s = plan["sessions"].get(d.isoformat())
-    return {"date": d.isoformat(), "session": _show(data, d, s, s and s["window"]), "no_schedule": False}
+    return {"date": d.isoformat(), "session": _planned_view(data, d, s), "no_schedule": False}
 
 
 def _week_view(data: _Data, plan: dict | None) -> list[dict]:
@@ -300,7 +399,7 @@ def _week_view(data: _Data, plan: dict | None) -> list[dict]:
         s, log = (plan or {"sessions": {}})["sessions"].get(d.isoformat()), data.logs.get(d)
         status = engine.is_done(s, log) if s else ("extra" if d in trained else None)
         out.append({"date": d.isoformat(), "kind": engine.DAY_LABELS[engine.day_kind(d, data.shifts)] if d in data.shifts else None,
-                    "session": _show(data, d, s, s and s["window"]),
+                    "session": _planned_view(data, d, s),
                     "status": status or ("missed" if s and d < data.today else "planned" if s else None),
                     "minutes": round(log.total) if log else None})
     return out
@@ -327,5 +426,6 @@ def state(email: str, today: date) -> dict:
         "card": _today(data, plan), "tomorrow": _tomorrow(data, plan),
         "week": {"monday": key, "why": plan["why"] if plan else None, "days": _week_view(data, plan)},
         "schedule": [{"monday": m.isoformat(), "week": data.weeks.get(m.isoformat())} for m in mondays],
+        "weather": _forecast_status(data, today),
         "previous": data.weeks.get((data.mon - timedelta(days=7)).isoformat()),
     }

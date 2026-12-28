@@ -67,7 +67,28 @@ class Windows(_Model):
     min_sleep_h: float
 
 
+class Weather(_Model):
+    timeout_s: float
+    cache_min: int
+    retry_min: int
+    stale_h: float
+    gust_out: float
+    heat_out: float
+    heat_ease: float
+    cold_easy: float
+    cold_out: float
+    ice_temp: float
+    ice_rain: float
+    aqi_ease: float
+    aqi_out: float
+    ease_factor: float = Field(gt=0, le=1)
+    switch_cost: float
+    day_from: Clock
+    day_to: Clock
+
+
 class Config(_Model):
+    weather: Weather
     hr: Hr
     ladder: list[Block]
     ladder_ok: int
@@ -102,6 +123,9 @@ class Hours(_Model):
 class Place(_Model):
     name: str = Field(min_length=1, max_length=40)
     hilly: bool = False
+    lat: float | None = Field(default=None, ge=-90, le=90)     # środek miejscowości, nie adres
+    lon: float | None = Field(default=None, ge=-180, le=180)
+    label: str = Field(default="", max_length=120)             # co znalazła wyszukiwarka
 
 
 class Prefs(_Model):
@@ -112,6 +136,7 @@ class Prefs(_Model):
     earliest: Clock | None = None            # najwcześniejszy start porannego treningu
     sleep: Clock | None = None
     prefer: Literal["morning", "evening"] = "evening"
+    indoor: bool = False                     # dostęp do bieżni albo rowerka
     commute_min: int = Field(default=0, ge=0, le=180)
     d8: Hours | None = None
     d12: Hours | None = None
