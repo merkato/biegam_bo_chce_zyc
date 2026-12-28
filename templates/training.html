@@ -34,6 +34,18 @@
         <div class="t-fresh"><small x-text="tFresh()"></small>
             <button type="button" class="t-alt" :disabled="tBusy" @click="tRefresh()" x-text="tBusy ? 'Chwila…' : '↻ Odśwież z Garmina'"></button></div>
 
+        <div class="t-fresh" x-show="tState.garmin.sent || tState.garmin.next">
+            <template x-if="tState.garmin.sent"><small x-text="tSentText()"></small></template>
+            <template x-if="tState.garmin.sent && tState.garmin.sent.status !== 'scheduled' && !tState.garmin.sent.stale">
+                <button type="button" class="t-alt" :disabled="tBusy" @click="tSend(true)">Dokończ wysyłanie</button></template>
+            <template x-if="tState.garmin.sent"><button type="button" class="t-alt" :disabled="tBusy" @click="tUnsend()">Usuń z Garmina</button></template>
+            <template x-if="!tState.garmin.sent && tState.garmin.next">
+                <button type="button" class="t-alt" :disabled="tBusy" @click="tSend()"
+                        x-text="'⌚ Wyślij do kalendarza Garmin: ' + tState.garmin.next.name + ', ' + fmtDay(tState.garmin.next.date)"></button></template>
+        </div>
+        <div class="n-warn" x-show="tState.garmin.sent && tState.garmin.sent.stale">Trening w kalendarzu Garmin różni się od planu.
+            Usuń go<span x-show="tState.garmin.next"> i wyślij aktualny</span>, żeby zegarek nie pokazywał starego.</div>
+
         <div class="t-ask" x-show="tState.prefs.mode !== 'pause'">
             <div>
                 <label>Jak się czujesz?</label>

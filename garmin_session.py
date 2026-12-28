@@ -21,6 +21,7 @@ from fastapi import HTTPException
 from garminconnect import (
     Garmin,
     GarminConnectAuthenticationError,
+    GarminConnectConnectionError,
     GarminConnectTooManyRequestsError,
 )
 
@@ -80,6 +81,15 @@ class Gateway:
             return getattr(self.client, method)(*args, **kwargs)
         except GarminConnectTooManyRequestsError:
             start_cooldown()
+            raise
+        except GarminConnectConnectionError as e:
+            # Przy zapisie biblioteka nie tłumaczy kodów HTTP: 429 i 401 to u niej zwykły błąd połączenia.
+            code = getattr(e.response, "status_code", None)
+            if code == 429:
+                start_cooldown()
+                raise GarminConnectTooManyRequestsError("429") from e
+            if code == 401:
+                raise GarminConnectAuthenticationError("401") from e
             raise
 
 

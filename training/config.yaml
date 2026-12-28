@@ -3,6 +3,8 @@ hr:
   below_cap: 5              # górna granica treningu = limit od lekarza minus tyle
   easy_reserve: 0.70        # spokojnie: HRrest + 70% rezerwy tętna
   accent_reserve: 0.85      # mocniejszy akcent (i tak nie wyżej niż limit - below_cap)
+  watch_low_reserve: 0.40   # dolna granica na zegarku: nisko, żeby nie poganiał
+  watch_tolerance: 3        # o tyle uderzeń granica może spaść, zanim każemy wymienić wysłany trening
   over_cap_s: 60            # przekroczenie limitu liczy się od tylu sekund
 
 ladder:                     # drabina powrotu: część główna (minuty)

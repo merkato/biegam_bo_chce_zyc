@@ -12,7 +12,7 @@ import analysis
 import fitness
 import store
 
-from . import engine, weather
+from . import engine, garmin_calendar, weather
 from .schema import Prefs, Week, config
 
 SETTINGS_META = "training_settings"
@@ -144,6 +144,8 @@ class _Data:
         self.feeling = (self.days.get(today.isoformat()) or {}).get("feeling")
         self.yellow, self.notes = engine.signals(self.fit, self.feeling, today)
         self._forecasts: dict[tuple, dict | None] = {}
+        self.today_done = False
+        self.today_session: dict | None = None     # dzisiejszy trening po złagodzeniu (ustawia `_today`)
 
     def forecast(self, d: date) -> dict | None:
         """Prognoza dla miejsca z tygodnia dnia `d` (raz na żądanie)."""
@@ -340,6 +342,8 @@ def _today(data: _Data, plan: dict | None) -> dict:
         res["status"] = done
     if res["indoor"]:
         slot = None
+    data.today_done = bool(done)
+    data.today_session = res["session"] if res["status"] == "train" else None
     shown, warnings = _show(data, d, res["session"], window, slot), []
     if shown and slot:
         warnings += [n[0].upper() + n[1:] + "." for n in slot["notes"] if not any(n in e for e in res["eased"])]
@@ -405,6 +409,44 @@ def _week_view(data: _Data, plan: dict | None) -> list[dict]:
     return out
 
 
+def _runs(data: _Data, plan: dict | None) -> list[tuple[date, dict, dict]]:
+    """Biegi do wysłania od dziś: [(dzień, trening w formacie Garmina, trening)]. Wołać po `_today`."""
+    options = [(data.today, data.today_session)]
+    for day, s in sorted((plan or {"sessions": {}})["sessions"].items()):
+        if (d := date.fromisoformat(day)) > data.today:
+            picked = _pick(_slots(data, d, s))
+            options.append((d, picked[1] if picked else s))
+    top = lambda kind: engine.hr_ceiling(kind, data.limits["hr_cap"], data.fit["hr_rest"], data.fit["hr_max"])
+    return [(d, garmin_calendar.build(d, s, top("easy"), top(s["kind"]), data.fit["hr_rest"], data.fit["hr_max"]), s)
+            for d, s in options if s and s["kind"] != "walk"]
+
+
+def _garmin_view(data: _Data, plan: dict | None) -> dict:
+    """Co można wysłać do kalendarza Garmin i co już tam jest."""
+    runs, sent = _runs(data, plan), garmin_calendar.current(data.email)
+    nxt = runs[0] if runs else None
+    today = data.today.isoformat()
+    # Zegarek pokazuje stary trening: dziś jest złagodzony lub odwołany, a przyszły zniknął z planu albo się zmienił.
+    planned = next((w for d, w, _ in runs if sent and d.isoformat() == sent["date"]), None)
+    waiting = bool(sent) and (sent["date"] > today or (sent["date"] == today and not data.today_done))
+    stale = waiting and garmin_calendar.outdated(sent, planned)
+    return {"next": nxt and {"date": nxt[0].isoformat(), "name": nxt[2]["name"], "text": engine.describe(nxt[2]),
+                             "key": garmin_calendar.key(nxt[0], nxt[1])},
+            "sent": sent and {"date": sent["date"], "name": sent["name"], "status": sent["status"], "key": sent["key"],
+                              "stale": stale}}
+
+
+def workout_to_send(email: str, today: date, key: str) -> tuple[date, dict]:
+    """Trening o podanym skrócie, czyli dokładnie ten, który użytkownik zobaczył przed kliknięciem."""
+    data = _Data(email, today)
+    plan = data.plans.get(data.mon.isoformat()) if data.mode != "pause" and data.mon.isoformat() in data.weeks else None
+    _today(data, plan)
+    for d, workout, _ in _runs(data, plan):
+        if garmin_calendar.key(d, workout) == key:
+            return d, workout
+    raise ValueError("Trening zmienił się od otwarcia karty. Sprawdź go i wyślij jeszcze raz.")
+
+
 def state(email: str, today: date) -> dict:
     data = _Data(email, today)
     key, plan = data.mon.isoformat(), None
@@ -417,13 +459,14 @@ def state(email: str, today: date) -> dict:
     if data.prefs.mode == "return" and ladder["completed"]:
         suggest = "Drabina powrotu ukończona. Możesz przejść na tryb Baza."
     mondays = [data.mon + timedelta(days=7 * i) for i in range(WEEKS_AHEAD)]
+    card = _today(data, plan)
     return {
         "today": today.isoformat(), "settings": data.limits, "fitness": data.fit,
         "prefs": data.prefs.model_dump(),
         "mode": {"chosen": data.prefs.mode, "effective": data.mode, "note": data.mode_note, "suggest": suggest},
         "ladder": {**ladder, "steps": len(config().ladder)} if data.mode == "return" else None,
         "answers": data.days.get(today.isoformat()) or {"feeling": None, "minutes": None},
-        "card": _today(data, plan), "tomorrow": _tomorrow(data, plan),
+        "card": card, "garmin": _garmin_view(data, plan), "tomorrow": _tomorrow(data, plan),
         "week": {"monday": key, "why": plan["why"] if plan else None, "days": _week_view(data, plan)},
         "schedule": [{"monday": m.isoformat(), "week": data.weeks.get(m.isoformat())} for m in mondays],
         "weather": _forecast_status(data, today),

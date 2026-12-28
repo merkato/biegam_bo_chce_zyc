@@ -283,10 +283,13 @@ z telefonem do kalendarza w zegarku. Według instrukcji Instincta trening z dane
 - Id zapisujemy zaraz po każdym zapytaniu, więc przerwana wysyłka dokończy się bez duplikatów. Gdy nie wiadomo, czy zapis
   doszedł (brak odpowiedzi), przed ponowieniem czytamy kalendarz (`get_scheduled_workouts_by_period`, 1 zapytanie).
 - Trening skasowany ręcznie w Connect uznajemy za usunięty, bez błędu. Wykonanych nie ruszamy.
+- Przy zapisie biblioteka zgłasza 429 jako zwykły błąd połączenia, dlatego kody HTTP rozpoznaje `Gateway`.
 - Różnicę między planem a kalendarzem liczy czysta funkcja, testowana bez sieci.
 - `push_workout_to_device` pomijamy: kalendarz wystarcza, a to dodatkowe zapytania.
 
-**Najpierw próba na prawdziwym koncie:** jeden trening wysłany, obejrzany na zegarku i usunięty. Nieznane są:
+**Najpierw próba na prawdziwym koncie** (kod gotowy 28.12.2026, `training/garmin_calendar.py`): jeden trening wysłany,
+obejrzany na zegarku i usunięty. Na raz może być wysłany tylko jeden; cały tydzień i aktualizacja w miejscu po próbie.
+Do logu serwera trafiają nazwy pól odpowiedzi Garmina, bez wartości. Nieznane są:
 format odpowiedzi (skąd wziąć id wpisu), działanie kroków z zakresem tętna na tym modelu, to, czy usunięty trening znika
 z zegarka, oraz zachowanie „Sugestii na dziś” obok treningu z kalendarza (w razie potrzeby wyłącza się je na zegarku).
 

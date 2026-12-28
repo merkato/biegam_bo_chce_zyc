@@ -12,6 +12,7 @@ import sys
 import tempfile
 from datetime import date, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -130,6 +131,10 @@ class FakeAccount:
         self.hrv_format = "ok"
         self.drift_pct = 3.0          # dryf tętna w szczegółach biegu
         self.weight_goal = 80.0       # waga docelowa w Garmin Connect (kg) albo None
+        self.workouts = {1: {"workoutId": 1, "workoutName": "Mój własny"}}      # biblioteka treningów
+        self.schedule = {5: {"workoutScheduleId": 5, "workoutId": 1, "date": str(date.today())}}
+        self.fail = {}                # {metoda: "lost" (zapisane, brak odpowiedzi) | "down" | kod HTTP}
+        self.bare = False             # odpowiedzi bez identyfikatorów
 
     def kinds(self):
         return [c[0] for c in self.calls]
@@ -226,6 +231,57 @@ class FakeGarmin:
     def get_race_predictions(self, a, b, _type):
         self._call("pred", a, b)
         return [{"calendarDate": str(d), "time5K": 1500, "time10K": 3100, "timeHalfMarathon": 7000} for d in _days(a, b)]
+
+    # --- treningi i kalendarz ---
+    def _write(self, method, change, *args):
+        self._call(method, *args)
+        mode = self.acc.fail.get(method)
+        if isinstance(mode, int):
+            e = garminconnect.GarminConnectConnectionError(f"API Error {mode}")
+            e.response = SimpleNamespace(status_code=mode)
+            raise e
+        if mode == "down":
+            raise ConnectionError("brak sieci")
+        res = change()
+        if mode == "lost":
+            raise TimeoutError("brak odpowiedzi")
+        return {} if self.acc.bare else res
+
+    def upload_workout(self, workout):
+        def change():
+            i = max(self.acc.workouts, default=0) + 100
+            self.acc.workouts[i] = {**workout, "workoutId": i}
+            return self.acc.workouts[i]
+        return self._write("upload_workout", change, json.dumps(workout))
+
+    def schedule_workout(self, workout_id, day):
+        def change():
+            i = max(self.acc.schedule, default=0) + 1000
+            self.acc.schedule[i] = {"workoutScheduleId": i, "workoutId": workout_id, "date": day}
+            return self.acc.schedule[i]
+        return self._write("schedule_workout", change, workout_id, day)
+
+    def _drop(self, method, rows, i):
+        def change():
+            if i not in rows:
+                raise garminconnect.GarminConnectNotFoundError("API Error 404")
+            del rows[i]
+            return {}
+        return self._write(method, change, i)
+
+    def unschedule_workout(self, i):
+        return self._drop("unschedule_workout", self.acc.schedule, i)
+
+    def delete_workout(self, i):
+        return self._drop("delete_workout", self.acc.workouts, i)
+
+    def get_workouts(self, start=0, limit=100):
+        self._call("get_workouts", start, limit)
+        return list(self.acc.workouts.values())[::-1][:limit]
+
+    def get_scheduled_workouts_by_period(self, a, b):
+        self._call("by_period", a, b)
+        return [x for x in self.acc.schedule.values() if a <= x["date"] <= b]
 
     def get_user_profile(self):
         self._call("profile")

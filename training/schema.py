@@ -31,6 +31,8 @@ class Hr(_Model):
     below_cap: int
     easy_reserve: float
     accent_reserve: float
+    watch_low_reserve: float
+    watch_tolerance: int
     over_cap_s: int
 
 

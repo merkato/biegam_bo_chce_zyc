@@ -141,6 +141,12 @@ CREATE TABLE IF NOT EXISTS training_days (
     data    TEXT NOT NULL,               -- JSON: feeling, minutes
     PRIMARY KEY (email, date)
 );
+CREATE TABLE IF NOT EXISTS garmin_workouts (
+    email   TEXT NOT NULL,
+    date    TEXT NOT NULL,
+    data    TEXT NOT NULL,               -- JSON: treningi utworzone przez nas w Garmin Connect (id, stan)
+    PRIMARY KEY (email, date)
+);
 CREATE TABLE IF NOT EXISTS meta (
     scope  TEXT NOT NULL,                -- e-mail albo '*' dla całej aplikacji
     key    TEXT NOT NULL,
@@ -394,7 +400,8 @@ def delete_devices(email: str) -> None:
 
 # --- trening: plany, grafik, dni --------------------------------------------
 
-_TRAINING = {"training_plans": "monday", "training_weeks": "monday", "training_days": "date"}
+_TRAINING = {"training_plans": "monday", "training_weeks": "monday", "training_days": "date",
+             "garmin_workouts": "date"}
 
 
 def save_training(table: str, email: str, day: str, data: dict) -> None:
@@ -410,6 +417,11 @@ def load_training(table: str, email: str, start: str, end: str) -> dict[str, dic
         rows = db.execute(f"SELECT {key} AS day, data FROM {table} WHERE email=? AND {key} BETWEEN ? AND ? ORDER BY {key}",
                           (email, start, end)).fetchall()
     return {r["day"]: json.loads(r["data"]) for r in rows}
+
+
+def delete_training(table: str, email: str, day: str) -> None:
+    with connect() as db:
+        db.execute(f"DELETE FROM {table} WHERE email=? AND {_TRAINING[table]}=?", (email, day))
 
 
 # --- żywienie: plany i dziennik ------------------------------------------

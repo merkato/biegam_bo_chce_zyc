@@ -21,6 +21,7 @@ import sync
 from pydantic import BaseModel, ConfigDict, Field
 
 from nutrition import catalog, finder, pantry, prefs, proposals, service
+from training import garmin_calendar
 from training import schema as training_schema
 from training import service as training
 from training import weather as training_weather
@@ -451,7 +452,7 @@ def nutrition_lookup(body: LookupIn, authorization: str = Header(None)):
 
 
 # --- moduł treningowy ---------------------------------------------------------
-# Jak żywienie: token sesji i tylko baza. Do Garmina pyta wyłącznie `refresh`, po kliknięciu.
+# Jak żywienie: token sesji i tylko baza. Do Garmina idą wyłącznie `refresh` i `calendar`, po kliknięciu.
 
 REFRESH_BUDGET = 15
 
@@ -492,6 +493,48 @@ class TrainingSettingsIn(_Body):
 @app.post("/api/training/state")
 def training_state(authorization: str = Header(None)):
     return training.state(_user(authorization), date.today())
+
+
+class CalendarSendIn(_Body):
+    key: str = Field(max_length=32)      # skrót treningu widocznego na karcie
+
+
+def _calendar(email: str, work) -> dict:
+    _check_cooldown()
+    with _garmin(email, with_password=False):
+        client = gs.resume_client(email)
+        gw = gs.Gateway(client, garmin_calendar.BUDGET)
+        try:
+            work(gw)
+        except ValueError as e:
+            raise HTTPException(422, str(e))
+        except garmin_calendar.Rejected as e:
+            raise HTTPException(502, f"Garmin odrzucił zapis ({e}). Na karcie widać, co zostało w Garminie.")
+        except GarminConnectConnectionError:
+            log.exception("Niepewny zapis w Garmin Connect")
+            raise HTTPException(502, "Garmin nie potwierdził zapisu. Spróbuj ponownie za chwilę: aplikacja sprawdzi, co doszło.")
+        finally:
+            if gw.calls:
+                gs.persist_tokens(email, client)
+            log.info("Kalendarz Garmin: %d zapytań", gw.calls)
+    return training.state(email, date.today())
+
+
+@app.post("/api/training/calendar/send")
+def training_calendar_send(body: CalendarSendIn, authorization: str = Header(None)):
+    """Tworzy w Garmin Connect trening widoczny na karcie i wpisuje go do kalendarza."""
+    email = _user(authorization)
+    day, workout = _nutrition(training.workout_to_send, email, date.today(), body.key)
+    return _calendar(email, lambda gw: garmin_calendar.send(gw, email, day, workout))
+
+
+@app.post("/api/training/calendar/remove")
+def training_calendar_remove(authorization: str = Header(None)):
+    """Usuwa z Garmin Connect wyłącznie trening utworzony przez aplikację."""
+    email = _user(authorization)
+    if not garmin_calendar.current(email):
+        return training.state(email, date.today())
+    return _calendar(email, lambda gw: garmin_calendar.remove(gw, email))
 
 
 @app.post("/api/training/settings")
