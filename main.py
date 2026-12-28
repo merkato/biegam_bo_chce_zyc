@@ -2,7 +2,7 @@ import base64
 import binascii
 import logging
 import threading
-from datetime import date, timedelta
+from datetime import date
 
 from fastapi import FastAPI, Form, Header, HTTPException, Request
 from fastapi.responses import HTMLResponse
@@ -13,14 +13,14 @@ from garminconnect import (
     GarminConnectTooManyRequestsError,
 )
 
-import analysis
+import fitness
 import garmin_session as gs
-import metrics
 import store
 import sync
 from pydantic import BaseModel, ConfigDict, Field
 
 from nutrition import catalog, finder, pantry, prefs, proposals, service
+from training import service as training
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("biegam")
@@ -28,10 +28,6 @@ log = logging.getLogger("biegam")
 app = FastAPI()
 templates = Jinja2Templates(directory="templates")
 store.init()
-
-HRV_LEAD_DAYS = 45      # HRV/RHR sprzed zakresu – na rozbieg średnich kroczących
-DAILY_MAX_DAYS = 365    # dłużej wstecz nie pobieramy danych dziennych
-LOAD_WARMUP_DAYS = 84   # 2 x 42 dni: rozruch CTL, żeby wykres nie startował od zera
 
 # Najwyżej jedna analiza naraz – równoległe zapytania wyglądają jak scraper.
 _analysis_lock = threading.Lock()
@@ -54,6 +50,7 @@ def analyze_garmin(
     user_hr_max: int = Form(None),
     hr_cap: int = Form(None),
     waist_cm: float = Form(None),
+    hr_remembered: bool = Form(False),   # tętna z pamięci starej wersji strony, nie wpisane teraz
 ):
     wait = gs.cooldown_remaining()
     if wait > 0:
@@ -64,15 +61,18 @@ def analyze_garmin(
         raise HTTPException(422, "Nieprawidłowy format daty.")
     if start_d > end_d:
         raise HTTPException(422, "Data początkowa jest późniejsza niż końcowa.")
+    limits = {"hr_cap": hr_cap, "hr_rest": user_hr_rest, "hr_max": user_hr_max}
+    try:
+        training.check(limits)           # przed logowaniem, żeby literówka nie kosztowała zapytań
+    except ValueError as e:
+        raise HTTPException(422, str(e))
     email = email.strip().lower()
     if not _analysis_lock.acquire(blocking=False):
         raise HTTPException(429, "Trwa inna analiza. Poczekaj chwilę.")
     try:
-        return _analyze(email, password, start_d, end_d, user_hr_rest, user_hr_max, hr_cap, waist_cm)
+        return _analyze(email, password, start_d, end_d, limits, hr_remembered, waist_cm)
     except HTTPException:
         raise
-    except analysis.NoData as e:
-        raise HTTPException(404, str(e))
     except GarminConnectTooManyRequestsError:
         gs.start_cooldown()
         raise HTTPException(429, "Garmin ograniczył zapytania (429). Odczekaj ok. 30 min.")
@@ -89,54 +89,28 @@ def analyze_garmin(
         _analysis_lock.release()
 
 
-def _analyze(email: str, password: str, start: date, end: date, user_hr_rest, user_hr_max, hr_cap, waist_cm) -> dict:
+def _analyze(email: str, password: str, start: date, end: date, limits: dict, hr_remembered: bool,
+             waist_cm: float | None) -> dict:
     client = gs.get_client(email, password)
+    # Dopiero po zalogowaniu: ustawienia zmienia tylko właściciel konta.
+    try:
+        settings = training.merge(email, limits, only_missing=hr_remembered)
+    except ValueError as e:              # np. nowe HR max niezgodne z zapisanym spoczynkowym
+        raise HTTPException(422, str(e))
     gw = gs.Gateway(client)
     report = sync.SyncReport()
-    daily_start = max(start - timedelta(days=HRV_LEAD_DAYS), end - timedelta(days=DAILY_MAX_DAYS))
-    warm_start = start - timedelta(days=LOAD_WARMUP_DAYS)
 
     # 1) dociągnij braki do bazy, 2) licz wyłącznie z bazy
-    sync.sync_range(gw, email, warm_start, end, daily_start, report)
+    sync.sync_range(gw, email, fitness.warmup_from(start), end, fitness.daily_from(start, end), report)
     sync.sync_nutrition(gw, email, catalog.config().energy.window_days, report)
 
     def get_derived(ids: list[int], max_new: int | None = None) -> list[dict | None]:
-        """Wyniki z biegów (bloki, dryf, MMP): z bazy, a brakujące liczone raz ze szczegółów."""
+        """Jak fitness.derived_from_db, ale najpierw dociąga brakujące szczegóły z Garmina."""
         sync.sync_details(gw, email, ids, report, max_new)
-        have = store.load_derived(email, ids)
-        out = []
-        for i in ids:
-            d = have.get(i)
-            if d is None or d.get("v") != metrics.DERIVED_VERSION:
-                raw = store.load_details(email, i)
-                if raw is None:          # jeszcze nie pobrane (limit na analizę)
-                    out.append(None)
-                    continue
-                d = metrics.derive_run(raw)
-                store.save_derived(email, i, d)
-            out.append(d)
-        return out
-
-    # HR max z całej historii biegów w bazie (rok) – im więcej biegów, tym pewniej
-    year_ago = (end - timedelta(days=365)).isoformat()
-    max_hr_history = [a.get("maxHR") for a in store.load_activities(email, year_ago, end.isoformat())
-                      if (a.get("activityType") or {}).get("typeKey") in analysis.RUN_TYPES]
+        return fitness.derived_from_db(email, ids)
 
     try:
-        result = analysis.analyze(
-            activities=store.load_activities(email, warm_start.isoformat(), end.isoformat()),
-            daily_rows=store.load_daily(email, daily_start.isoformat(), end.isoformat()),
-            profile=store.get_meta(email, "profile", {}) or {},
-            start=start,
-            end=end,
-            daily_start=daily_start,
-            user_hr_rest=user_hr_rest,
-            user_hr_max=user_hr_max,
-            hr_cap=hr_cap,
-            waist_cm=waist_cm,
-            get_derived=get_derived,
-            max_hr_history=max_hr_history,
-        )
+        result = fitness.compute(email, start, end, settings, waist_cm, get_derived)
     finally:
         if gw.calls:
             gs.persist_tokens(email, client)
@@ -144,6 +118,7 @@ def _analyze(email: str, password: str, start: date, end: date, user_hr_rest, us
                  " (częściowa)" if report.partial else "")
 
     result["energy"] = _energy_summary(email)
+    result["settings"] = settings
     result["session"] = gs.issue_web_session(email)
     result["sync"] = {"calls": report.calls, "partial": report.partial, "notes": report.notes}
     return result
@@ -431,6 +406,28 @@ def nutrition_recipe_remove(body: RecipeRemoveIn, authorization: str = Header(No
 def nutrition_lookup(body: LookupIn, authorization: str = Header(None)):
     email = _user(authorization)
     return _nutrition(finder.lookup, email, body.query, body.refresh)
+
+
+# --- moduł treningowy ---------------------------------------------------------
+# Jak żywienie: token sesji, tylko baza, zero zapytań do Garmina.
+
+class TrainingSettingsIn(_Body):
+    """Komplet pól (wszystkie wymagane): null = brak limitu / wykrywaj automatycznie."""
+    hr_cap: int | None
+    hr_rest: int | None
+    hr_max: int | None
+
+
+@app.post("/api/training/state")
+def training_state(authorization: str = Header(None)):
+    return training.state(_user(authorization), date.today())
+
+
+@app.post("/api/training/settings")
+def training_settings(body: TrainingSettingsIn, authorization: str = Header(None)):
+    email = _user(authorization)
+    _nutrition(training.save, email, body.model_dump())
+    return training.state(email, date.today())
 
 
 @app.post("/api/logout")

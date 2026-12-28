@@ -1,0 +1,337 @@
+# Moduł treningowy – własny plan zamiast „Sugestii na dziś”
+
+Stan: **etap 1 gotowy** (28.12.2026), reszta to projekt.
+
+Cel: aplikacja sama układa tydzień treningów i codziennie mówi, co dziś zrobić i dlaczego.
+Bierze pod uwagę aktualną formę i zmęczenie, pogodę oraz czas, jaki zostawia praca.
+
+Zasada nadrzędna: **sytuacja dnia może trening złagodzić, skrócić albo przełożyć, ale nigdy
+go nie zaostrzy.** Plan ma pomagać biegać regularnie i zdrowo, a nie rozliczać z wykonania.
+
+To nie jest porada medyczna. O powrocie do biegania i o limicie tętna decyduje lekarz.
+
+---
+
+## Decyzje do potwierdzenia
+
+Projekt zakłada odpowiedzi z kolumny „Przyjęte”. Zmiana którejkolwiek nie wywraca reszty.
+
+| # | Pytanie | Przyjęte | Inne możliwości |
+|---|---|---|---|
+| 1 | Skąd sytuacja zawodowa? | ✅ **Ustalone:** grafik wpisywany na każdy tydzień (zmiany 8 h i 12 h, także nocne) | – |
+| 2 | Pogoda | ✅ **Ustalone:** miejsce wybierane na dany tydzień z listy własnych miejsc. Przyjęte: Open-Meteo, współrzędne środka miejscowości | Bez pogody |
+| 3 | Gdzie trening? | Najpierw tylko w aplikacji, zegarek w etapie 5 | Od razu na zegarek |
+| 4 | Poranne odświeżanie | Przycisk „Odśwież”, na zapamiętanym urządzeniu bez hasła (etap 4) | Codzienne logowanie hasłem |
+| 5 | Cel | Regularność i baza tlenowa, 3 treningi w tygodniu | Konkretny start z datą (osobny etap) |
+
+---
+
+## Jak to działa
+
+```
+baza (aktywności, HRV, RHR) ─┐
+ustawienia i grafik pracy ───┼→ plan tygodnia ──→ decyzja na dziś ──→ karta „Dziś”
+wykonane treningi ───────────┘   (stabilny)        ↑  (tylko łagodzi)
+                                    samopoczucie, sygnały, pogoda
+```
+
+1. **Plan tygodnia** powstaje raz i się nie zmienia, dopóki nie klikniesz „ułóż od nowa”.
+2. **Decyzja na dziś** liczy się przy każdym otwarciu: bierze trening z planu i ewentualnie go łagodzi.
+3. **Wykonanie** aplikacja rozpoznaje sama z aktywności Garmina. Nic nie trzeba odhaczać.
+
+Trening wybierają jawne reguły w kodzie, które da się przetestować. Claude nie decyduje o obciążeniu
+i w tym projekcie nie jest potrzebny.
+
+### Przykład karty
+
+```
+DZIŚ · wtorek                                         dane z: dziś 6:40
+Marszobieg 24 min            tętno do 130, swobodna rozmowa
+  5 min marszu · 4 × (2 min biegu + 2 min marszu) · 3 min marszu
+Najlepiej 17:00–18:00: 4°C, bez deszczu
+Dlaczego: trzeci krok powrotu, dwa poprzednie treningi bez zastrzeżeń
+Złagodzone: było 32 min (6 powtórzeń), skrócone, bo HRV poniżej Twojej normy
+[ Gorszy dzień: 20 min marszu ]   [ Jak się czujesz?  dobrze · tak sobie · źle ]
+```
+
+---
+
+## Tryb planu
+
+Tryb wybierasz ręcznie. Aplikacja może zaproponować zmianę, ale sama nigdy nie wyjdzie z pauzy.
+
+| Tryb | Co planuje | Kiedy |
+|---|---|---|
+| **Pauza** (domyślny na start) | Nic. Pokazuje tylko sygnały i trendy | Przerwa, choroba, uraz |
+| **Powrót** | Marsz → marszobieg → ciągły spokojny bieg | Po zgodzie lekarza; także gdy w ostatnich 28 dniach były mniej niż 4 biegi |
+| **Baza** | Spokojne biegi + jeden dłuższy | Po ukończeniu drabiny powrotu |
+| **Rozwój** | Baza + najwyżej 1 mocniejszy akcent w tygodniu | 8 regularnych tygodni bazy, dryf <5%, brak limitu tętna albo wyraźna zgoda w ustawieniach |
+
+### Drabina powrotu
+
+| Krok | Część główna (plus 5 min marszu przed i 3 min po) |
+|---|---|
+| 0 | marsz 25 min |
+| 1 | 6 × (1 min biegu + 3 min marszu) |
+| 2 | 6 × (2 + 2) |
+| 3 | 5 × (3 + 2) |
+| 4 | 4 × (5 + 2) |
+| 5 | 3 × (8 + 2) |
+| 6 | 2 × (12 + 2) |
+| 7 | 25 min ciągłego spokojnego biegu |
+
+- Krok w górę: 3 wykonane treningi na danym kroku, bez przekroczenia limitu tętna i bez „źle”.
+- Krok w dół: limit tętna przekroczony przez co najmniej 60 s, dwa razy „źle” albo 10+ dni bez treningu.
+- Przerwa 28+ dni: start od kroku 0. VDOT sprzed przerwy nie służy do ustalania tempa.
+
+### Obciążenie w trybie Baza
+
+- Objętość liczymy w **minutach** (bieg i marsz osobno), bo po przerwie CTL jest bliski zera i mało mówi.
+- Najdłuższy bieg: najwyżej **+10% względem najdłuższego z ostatnich 30 dni**. To najważniejszy limit:
+  w badaniu 5205 biegaczy z ryzykiem kontuzji wiązały się właśnie skoki pojedynczego biegu,
+  a nie stosunek obciążenia tygodnia do poprzednich
+  ([BJSM 2025](https://pmc.ncbi.nlm.nih.gov/articles/PMC12421110)). Badanie obserwacyjne, urazy zgłaszane samodzielnie.
+- Tydzień: najwyżej +10% względem średniej z 3 ostatnich **wykonanych** tygodni; co 4. tydzień −30%.
+  To ostrożna konwencja, a nie próg z badań.
+- Przyrost CTL > 5/tydz. (próg z dashboardu): następny tydzień bez wzrostu.
+- Dryf ≥5%: tylko spokojne biegi. Brak wiarygodnego dryfu traktujemy tak samo.
+- Opuszczonego treningu nie odrabiamy. Można go przełożyć na wolny dzień, jeśli nie powstaną dwa treningi dzień po dniu.
+
+### Intensywność
+
+- Spokojny bieg: górna granica = mniejsza z wartości **limit od lekarza − 5** i **HRrest + 70% rezerwy tętna**.
+- Obok tętna zawsze jest test mowy: „możesz mówić pełnymi zdaniami”. Przy lekach obniżających tętno
+  (np. beta-blokerach) tętno zaniża wysiłek, więc wtedy ważniejsza jest rozmowa.
+- Tempo pokazujemy tylko orientacyjnie, z „tempa przy tętnie”, i nie wcześniej niż po 3 biegach z ostatnich 42 dni.
+
+---
+
+## Decyzja na dziś
+
+Reguły są sprawdzane od góry. Karta pokazuje każdą, która zadziałała.
+
+### 1. Sygnały z organizmu
+
+| Sygnał | Źródło | Skutek |
+|---|---|---|
+| Tryb Pauza | ustawienia | brak treningu |
+| „Źle”, gorączka, ból przy chodzeniu | odpowiedź na karcie | odpoczynek |
+| Tętno spoczynkowe: 3 dni ≥5 ponad normę | `kpi.rhr_alert` | żółty |
+| HRV: średnia 7 dni poniżej dolnej granicy pasma | serie `hrv_7d`, `hrv_lower` | żółty |
+| TSB < −25 | `kpi.tsb` | żółty |
+| „Tak sobie” | odpowiedź na karcie | żółty |
+
+- **Jeden żółty:** trening krótszy o ok. 30% (do pełnych powtórzeń) i spokojny (akcent zamienia się w spokojny bieg).
+- **Dwa żółte lub więcej:** odpoczynek albo do 30 min marszu.
+- **Ból w klatce, omdlenie, nietypowa duszność, kołatanie serca:** karta nie proponuje treningu, tylko każe
+  przerwać wysiłek i skontaktować się z lekarzem, a przy objawach nagłych dzwonić pod 112. Plan przechodzi w Pauzę.
+- Brak danych to nie zielone światło: karta pisze „brak świeżego HRV, oceń sam”. Sygnały starsze niż 2 dni się nie liczą.
+
+### 2. Praca i czas
+
+Grafik jest znany z góry, ale nie jest stały, więc wpisujesz go **na każdy tydzień** (można kilka tygodni naprzód).
+Dla dnia wybierasz typ zmiany, a dla tygodnia miejsce. Godziny zmian ustawiasz raz, w ustawieniach.
+Zmiana nocna należy do dnia, w którym się **zaczyna**.
+
+Praca jest siedząca, więc długa zmiana nie liczy się jako zmęczenie fizyczne. Po 12 h spokojny ruch ma wręcz
+pomóc oczyścić głowę. Ogranicza **pora** (wolne dopiero po 19:00), a po nocnych **brak snu**.
+
+| Dzień | Najwięcej, co plan zaproponuje |
+|---|---|
+| Wolne | każdy trening, tu trafia najdłuższy |
+| Zmiana dzienna 8 h | zwykły trening do 60 min, bez najdłuższego |
+| Zmiana dzienna 12 h | wieczorny trening „na czystą głowę”: spokojnie, do 45 min razem z marszem |
+| Przed nocną | do 30 min spokojnie, koniec co najmniej 3 h przed zmianą |
+| Zejście z nocnej (dzień po) | odpoczynek albo do 30 min marszu po odespaniu |
+| Pierwszy wolny po serii nocnych (2+) | spokojnie, bez najdłuższego treningu |
+
+- Gdy pasują dwa wiersze (np. zejście z nocnej i kolejna nocna), obowiązuje ostrzejszy.
+- **Wieczór po 12 h:** tylko spokojnie, bez akcentów, koniec co najmniej 1,5 h przed snem (godzinę snu podajesz
+  w ustawieniach). Gdy okno jest krótsze, skraca się trening. Karta od razu podaje wersję minimum: 20 min marszu.
+- **Po zmroku:** oświetlona i znana trasa, czołówka i odblaski. W miejscu „górzystym” po zmroku nie ma biegu
+  w terenie: marsz po oświetlonej drodze albo wariant pod dachem. Pogodę bierzemy z godzin wieczornych, nie z całego dnia.
+- W dzień 12 h bez zaplanowanego treningu karta może zaproponować do 30 min luźnego spaceru. Jest dobrowolny,
+  nie liczy się jako trening ani jako opuszczony.
+- Układanie tygodnia: najpierw dni wolne, potem 8 h, potem 12 h; co najmniej dzień przerwy między treningami, liczony
+  także przez granicę tygodni. Jeśli grafik nie mieści 3 treningów, jest ich mniej i nic nie odrabiamy.
+- Po nocnej zmianie HRV i tętno spoczynkowe bywają nietypowe albo ich brak. Nadal działają jako sygnały,
+  a brak pomiaru nie jest zielonym światłem.
+- Tydzień bez wpisanego grafiku: karta prosi o uzupełnienie i nie zgaduje godzin.
+- Zmianę jednego dnia (zamiana dyżuru) wpisujesz w grafiku; plan pozostałych dni układa się wtedy od nowa.
+- Dziś mniej czasu, niż trzeba: wersja skrócona. Poniżej 20 min: spacer albo przełożenie.
+
+### 3. Pogoda
+
+Bierzemy pogodę z miejsca wpisanego na ten tydzień. Szukamy najlepszej godziny **poza zmianą i snem**, a dopiero potem skracamy lub zamieniamy trening.
+
+| Warunek w danej godzinie | Skutek |
+|---|---|
+| Burza (`weather_code` 95–99), porywy ≥70 km/h | nie na zewnątrz |
+| Temperatura odczuwalna ≥32°C albo ≤ −15°C | nie na zewnątrz |
+| Odczuwalna 27–32°C | −30% czasu, tylko spokojnie, woda |
+| Odczuwalna od −15 do −8°C | tylko spokojnie, cieplejszy strój |
+| Temperatura ≤1°C i opad w ostatnich 12 h | ostrzeżenie „może być ślisko”, proponowany wariant pod dachem |
+| Europejski indeks jakości powietrza (EAQI) 60–80 | −30% i spokojnie |
+| EAQI >80 | nie na zewnątrz |
+| Po zmroku | informacja: czołówka i odblaski |
+
+- „Nie na zewnątrz” oznacza rowerek lub bieżnię, jeśli zaznaczysz w ustawieniach, że masz dostęp. Bez tego: przełożenie albo odpoczynek.
+- Progi to wartości startowe z rozsądku, w `training/config.yaml`; do korekty po pierwszych tygodniach.
+- Awaria serwisu nie blokuje planu. Karta pisze „bez pogody”.
+
+---
+
+## Dane i integracje
+
+### Ustawienia po stronie serwera
+
+✅ Limit tętna, HR spoczynkowe i HR max są na serwerze (`training/service.py`, `meta` → `training_settings`).
+Przeglądarka ich nie pamięta, żeby stara wartość z innego urządzenia nie nadpisała nowej.
+
+- Wartość wpisana w formularzu analizy aktualizuje ustawienie. **Puste pole nie kasuje limitu**, bo inaczej
+  logowanie z nowego telefonu usunęłoby go po cichu. Skasować można tylko w zakładce Trening.
+
+### Forma liczona bez Garmina
+
+✅ `fitness.fitness_state(email, today, limits)`:
+
+- woła `analyze()` na danych z bazy, z `get_derived` bez pobierania szczegółów,
+- zawsze liczy na dziś, a nie na zakres wybrany na dashboardzie,
+- obsługuje `NoData`: po długiej przerwie brak treningów to normalny stan, a nie błąd,
+- podaje w `last` daty ostatnich prawdziwych pomiarów, bo serie HRV są wypełniane w przód i same nie pokazują, że dane są stare.
+
+✅ `/api/analyze` przy braku treningów w zakresie nie kończy się już błędem 404: wydaje token (Żywienie i Trening działają),
+a dashboard pokazuje tętno spoczynkowe, HRV i wagę (`analysis.no_training`).
+
+### Pogoda: Open-Meteo
+
+- Prognoza `https://api.open-meteo.com/v1/forecast`: `temperature_2m`, `apparent_temperature`, `precipitation`,
+  `precipitation_probability`, `wind_gusts_10m`, `weather_code`, `is_day`; `past_days=1`, `timezone=Europe/Warsaw`.
+- Powietrze `https://air-quality-api.open-meteo.com/v1/air-quality`: `european_aqi`, `pm2_5`, `pm10`.
+- Bez klucza, tylko do użytku niekomercyjnego, limit poniżej 10 000 zapytań dziennie. Dane na licencji CC BY 4.0:
+  w stopce podajemy Open-Meteo i CAMS.
+- Serwis może trzymać współrzędne w logach do 90 dni. Dlatego pyta serwer, a nie przeglądarka; wysyłamy tylko
+  współrzędne środka miejscowości (nie adresu), bez konta i identyfikatorów. Bez zaokrąglania do 0,1°: w górach
+  przesunięcie o kilka kilometrów zmienia wysokość, a z nią temperaturę.
+- Miejsce ma znacznik „górzyste”: trening sterowany tylko tętnem, bez tempa, a przy podbiegach marsz.
+- Pamięć podręczna 1 h, timeout 5 s. Dochodzi zależność `httpx` w `requirements.txt` (dziś wpisany tylko w `requirements-dev.txt`).
+
+### Poranne odświeżanie (etap 4)
+
+Zapytań w tle nadal nie ma. `POST /api/training/refresh`, uruchamiany tylko kliknięciem, dociąga przez `Gateway`
+ostatnie aktywności, tętno spoczynkowe i HRV: zwykle 3 zapytania, najwyżej raz na 15 min, z tą samą blokadą co analiza.
+
+Dziś token sesji żyje w pamięci strony (znika po odświeżeniu), a `get_client` wymaga hasła. Potrzebne więc:
+
+- opcja „Zapamiętaj to urządzenie”: ciasteczko `HttpOnly`, `Secure`, `SameSite=Strict`, 30 dni, w bazie tylko skrót;
+  „Wyloguj” unieważnia je na serwerze,
+- wznowienie klienta z zapisanych tokenów Garmina bez hasła. Gdy tokeny wygasną: zwykłe logowanie.
+
+**Koszt:** kto przejmie odblokowany telefon, zobaczy dane i odświeży je bez hasła. Dlatego opcja jest domyślnie wyłączona.
+
+### Zegarek (etap 5)
+
+Trening biegowy da się utworzyć (`upload_running_workout`, zakres tętna przez `CustomHeartRateTarget`) i wpisać do
+kalendarza (`schedule_workout`). Marszobieg to też trening biegowy, z powtórzeniami. Sam marsz i wędrówka zostają
+w aplikacji, bo biblioteka ich nie wysyła.
+
+- Wysyłka tylko po kliknięciu „Wyślij na zegarek”, 2 zapytania na trening.
+- Zapisujemy identyfikatory utworzonych treningów. Zmieniamy i kasujemy **wyłącznie własne**.
+- `push_workout_to_device` bez `device_id` robi dodatkowe, ukryte zapytanie, więc podajemy go zawsze.
+- Do sprawdzenia na prawdziwym koncie: czy Instinct pokaże trening z kalendarza i kroki z tętnem. „Sugestie na dziś”
+  wyłącza się na samym zegarku.
+
+### Czego świadomie nie bierzemy
+
+- **Gotowość treningowa i status treningu Garmina:** zamknięta formuła, a to ją właśnie zastępujemy.
+- **Sen, stres, Body Battery:** na start wystarczą HRV, tętno spoczynkowe i pytanie o samopoczucie. Do rozważenia później,
+  jeśli Garmin zwraca je dla tego zegarka.
+- **Kalendarz z pracy:** wpisanie siedmiu zmian raz w tygodniu wystarcza i nie wymaga nowych uprawnień.
+
+### Żywienie
+
+Typ dnia przekazujemy do planera pudełek zamiast zgadywania z 8 tygodni (`planner.default_day_types`). Uwaga na próg:
+dzień „treningowy” w żywieniu to **≥300 kcal** z aktywności, a krótki marszobieg zwykle tyle nie da. Liczymy więc
+minuty × Twoja mediana kcal/min dla danego typu i dopiero wynik porównujemy z progiem.
+
+---
+
+## Budowa
+
+```
+training/
+  config.yaml     progi i limity z tego dokumentu
+  schema.py       Pydantic: ustawienia, miejsca, grafik tygodnia, trening, plan
+  engine.py       tryby, drabina, układanie tygodnia, decyzja na dziś – czyste funkcje
+  weather.py      Open-Meteo + ocena godzin (ocena jako czysta funkcja)
+  service.py      logika endpointów, odczyt bazy
+templates/training.html, training_js.html     zakładka „🏃 Trening”
+tests/test_training_engine.py, test_training_weather.py, test_training_api.py
+```
+
+Tabele (`store.py`):
+
+| Tabela | Klucz | Zawartość |
+|---|---|---|
+| `training_plans` | email, poniedziałek tygodnia | JSON planu z `v` (`PLAN_VERSION`) |
+| `training_weeks` | email, poniedziałek tygodnia | grafik: zmiana na każdy dzień, miejsce |
+| `training_days` | email, data | samopoczucie, czas na dziś, przełożenie, id treningu w Garminie |
+
+Ustawienia, godziny zmian i lista miejsc: `meta`. Pogoda: pamięć podręczna w `meta`, wspólna dla tych samych współrzędnych.
+
+Endpointy (token jak w żywieniu, bez zapytań do Garmina poza dwoma ostatnimi):
+
+| `POST /api/training/…` | Rola |
+|---|---|
+| `state` | karta „Dziś”, tydzień, ustawienia, wiek danych |
+| `settings` | tryb, limity, godziny zmian, lista miejsc, dostęp do bieżni i rowerka |
+| `week` | grafik i miejsce na tydzień |
+| `plan` | ułóż tydzień od nowa |
+| `day` | samopoczucie, zmiana czasu na dziś, przełożenie |
+| `refresh` | krótka synchronizacja (etap 4) |
+| `watch` | wyślij lub wycofaj trening (etap 5) |
+
+**Rozpoznanie wykonania:** aktywność z `LOAD_TYPES` tego samego dnia, co najmniej 70% planowanego czasu.
+Marsz zamiast biegu zalicza się jako ruch, ale nie przesuwa kroku drabiny. Kilka aktywności jednego dnia sumujemy.
+
+---
+
+## Etapy
+
+Każdy etap to osobny commit z testami i działa bez następnych.
+
+| Etap | Zakres | Gotowe, gdy |
+|---|---|---|
+| **1. Fundament** ✅ | Ustawienia na serwerze, `fitness_state`, wejście do zakładek mimo braku treningów | Limit tętna przeżywa logowanie z nowej przeglądarki; puste konto nie daje błędu |
+| **2. Plan i karta „Dziś”** | Tryby, drabina, układanie tygodnia, grafik, sygnały, samopoczucie, zakładka | Plan bez pogody nadaje się do codziennego użytku |
+| **3. Pogoda** | Open-Meteo, wybór godziny, wariant pod dachem | Awaria serwisu nie zmienia planu |
+| **4. Poranek** | „Zapamiętaj to urządzenie”, `refresh` | Świeża karta jednym kliknięciem, ≤3 zapytania w typowym przypadku |
+| **5. Zegarek** | Wysyłka i wycofanie treningu | Sprawdzone na prawdziwym zegarku |
+| **6. Połączenie z żywieniem** | Typ dnia z planu treningowego | Pudełka większe tylko w dni ≥300 kcal |
+
+Później, jeśli będzie potrzeba: cel startowy z datą, temperatura z czasu biegu przy ocenie dryfu
+(`get_activity_weather`, jedno zapytanie na bieg), wydruk tygodnia.
+
+### Testy, które muszą być od początku
+
+Sprawdzane na wielu losowych kombinacjach danych wejściowych:
+
+- żadna granica tętna w treningu nie przekracza limitu od lekarza − 5,
+- żadna kombinacja sygnałów, pracy i pogody nie wydłuża ani nie zaostrza treningu z planu,
+- tryb Pauza nigdy nie zwraca treningu, a aplikacja sama z niej nie wychodzi,
+- najdłuższy bieg ≤110% najdłuższego z 30 dni (w trybie Baza i Rozwój),
+- nie ma dwóch treningów dzień po dniu, także na granicy tygodni,
+- po zmianie nocnej nigdy nie ma biegu, przed nocną trening ma najwyżej 30 min,
+- po zmianie 12 h trening jest zawsze spokojny, ma najwyżej 45 min i kończy się co najmniej 1,5 h przed snem,
+- brak HRV, RHR, pogody, grafiku lub jakichkolwiek biegów nie powoduje błędu,
+- każda decyzja ma niepusty powód.
+
+## Ryzyka
+
+| Ryzyko | Co z tym robimy |
+|---|---|
+| Fałszywe poczucie bezpieczeństwa („aplikacja pozwoliła”) | Ręczny tryb Pauza, test mowy, jasna granica: lekarz decyduje |
+| Tętno z nadgarstka skacze | Limit w dół drabiny dopiero przy przekroczeniu przez ≥60 s, gdy są szczegóły biegu (nowe pole w `metrics.derive_run`, więc podbicie `DERIVED_VERSION`); bez nich krok zostaje bez zmian, a karta ostrzega. Dashboard nadal liczy każde |
+| Stare dane rano | Widoczny wiek danych; stare sygnały się nie liczą |
+| Ban lub zmiana API Garmina | Wszystko przez `Gateway`, zapis tylko po kliknięciu, plan działa bez zapisu |
+| Progi z sufitu | Wszystkie w jednym pliku, z powodem na karcie; przegląd po 4–6 tygodniach używania |

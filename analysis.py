@@ -104,6 +104,58 @@ def _value_days_ago(s: pd.Series, days: int):
     return float(old.iloc[-1]) if len(old) else None
 
 
+def _heart_rates(daily_rows, max_hrs, user_hr_rest, user_hr_max) -> tuple[int, int]:
+    """(HR spoczynkowe, HR max): podane przez użytkownika albo wykryte z danych."""
+    hr_rest = user_hr_rest if user_hr_rest is not None else resting_hr_from_daily(daily_rows)
+    hr_max = user_hr_max if user_hr_max is not None else (M.robust_max_hr(max_hrs) or 185)
+    return hr_rest, max(hr_max, hr_rest + 20)
+
+
+def _daily_frame(daily_rows: list[dict]) -> pd.DataFrame:
+    dr = pd.DataFrame(daily_rows)
+    if not dr.empty:
+        dr['date'] = pd.to_datetime(dr['date'])
+        dr = dr.set_index('date').sort_index()
+    return dr
+
+
+def _hrv(dr: pd.DataFrame, daily_start: date, end: date, view: pd.DatetimeIndex) -> pd.DataFrame:
+    """HRV, średnia 7 dni i pasmo normy (średnia ± 1 SD z 30 dni) na osi `view`."""
+    hrv_idx = pd.date_range(pd.Timestamp(daily_start), pd.Timestamp(end))
+    hrv = pd.DataFrame(index=hrv_idx)
+    if not dr.empty and dr.get('hrv') is not None and dr['hrv'].notna().any():
+        hrv['hrv'] = pd.to_numeric(dr['hrv'], errors='coerce').reindex(hrv_idx).interpolate(method='time')
+        hrv['hrv_7d'] = hrv['hrv'].ewm(span=7, adjust=False).mean()
+        avg30 = hrv['hrv'].rolling(30, min_periods=1).mean()
+        std30 = hrv['hrv'].rolling(30, min_periods=1).std().fillna(0)
+        hrv['hrv_upper'], hrv['hrv_lower'] = avg30 + std30, avg30 - std30
+    hrv = hrv.reindex(view)
+    for c in ('hrv', 'hrv_7d', 'hrv_upper', 'hrv_lower'):
+        if c not in hrv.columns: hrv[c] = np.nan
+    return hrv
+
+
+def no_training(message: str, daily_rows: list[dict], profile: dict, start: date, end: date, daily_start: date,
+                user_hr_rest: int | None, user_hr_max: int | None, waist_cm: float | None,
+                max_hr_history: list) -> dict:
+    """Wynik dla zakresu bez treningów: tętno spoczynkowe, HRV i waga, bez formy i obciążenia."""
+    dr = _daily_frame(daily_rows)
+    hr_rest, hr_max = _heart_rates(daily_rows, max_hr_history, user_hr_rest, user_hr_max)
+    view = pd.date_range(pd.Timestamp(start), pd.Timestamp(end))
+    hrv = _hrv(dr, daily_start, end, view)
+    health, kpi = _health(dr, profile, pd.Timestamp(start), end, waist_cm)
+    return {
+        "no_training": message,
+        "debug": {"hr_rest": hr_rest, "hr_max": hr_max},
+        "kpi": kpi,
+        "dates": _ds(view),
+        "ef": [None] * len(view),
+        **{c: _clean(hrv[c]) for c in ("hrv", "hrv_7d", "hrv_upper", "hrv_lower")},
+        "trends": {},
+        "health": health,
+    }
+
+
 def analyze(
     activities: list[dict],
     daily_rows: list[dict],
@@ -159,10 +211,8 @@ def analyze(
     df['vo'], df['gct'], df['ae'], df['an'], df['vo2'] = num(vo_col), num(gct_col), num(ae_col), num(an_col), num(vo2_col)
 
     # --- fizjologia (HR max tylko z biegów: tam tętno dochodzi najwyżej) ---
-    hr_rest = user_hr_rest if user_hr_rest is not None else resting_hr_from_daily(daily_rows)
-    hr_max_auto = M.robust_max_hr(list(max_hr_history or []) + df.loc[df['is_run'], 'max_hr'].tolist())
-    hr_max = user_hr_max if user_hr_max is not None else (hr_max_auto or 185)
-    hr_max = max(hr_max, hr_rest + 20)
+    hr_rest, hr_max = _heart_rates(daily_rows, list(max_hr_history or []) + df.loc[df['is_run'], 'max_hr'].tolist(),
+                                   user_hr_rest, user_hr_max)
     # zaokrąglone do 5 bpm, żeby nie przeskakiwało przy każdej zmianie mediany HR spoczynkowego
     hr_ref = hr_cap or int(5 * round((hr_rest + 0.65 * (hr_max - hr_rest)) / 5))
 
@@ -221,21 +271,8 @@ def analyze(
     daily_v = daily.reindex(view)
 
     # --- HRV ---
-    dr = pd.DataFrame(daily_rows)
-    if not dr.empty:
-        dr['date'] = pd.to_datetime(dr['date'])
-        dr = dr.set_index('date').sort_index()
-    hrv_idx = pd.date_range(pd.Timestamp(daily_start), end_ts)
-    hrv = pd.DataFrame(index=hrv_idx)
-    if not dr.empty and dr.get('hrv') is not None and dr['hrv'].notna().any():
-        hrv['hrv'] = pd.to_numeric(dr['hrv'], errors='coerce').reindex(hrv_idx).interpolate(method='time')
-        hrv['hrv_7d'] = hrv['hrv'].ewm(span=7, adjust=False).mean()
-        avg30 = hrv['hrv'].rolling(30, min_periods=1).mean()
-        std30 = hrv['hrv'].rolling(30, min_periods=1).std().fillna(0)
-        hrv['hrv_upper'], hrv['hrv_lower'] = avg30 + std30, avg30 - std30
-    hrv = hrv.reindex(view)
-    for c in ('hrv', 'hrv_7d', 'hrv_upper', 'hrv_lower'):
-        if c not in hrv.columns: hrv[c] = np.nan
+    dr = _daily_frame(daily_rows)
+    hrv = _hrv(dr, daily_start, end, view)
 
     # --- heatmap (tylko historia w zakresie) ---
     hist = load[load.index <= min(today_ts, end_ts)]
@@ -360,6 +397,7 @@ def analyze(
     }
 
     return {
+        "no_training": None,
         "debug": {"hr_rest": hr_rest, "hr_max": hr_max},
         "kpi": kpi,
         "dates": _ds(view),

@@ -1,0 +1,29 @@
+<!-- Zakładka „Trening”: dołączana do index.html (Jinja include), stan w trainingMixin() -->
+<div class="card n-err" x-show="tErr" x-text="tErr"></div>
+<div class="card" x-show="!tState && !tErr"><p>🔄 Wczytuję ustawienia…</p></div>
+
+<template x-if="tState">
+<div>
+    <div class="n-msg" x-show="tMsg" x-text="tMsg" @click="tMsg=''"></div>
+    <div class="card" style="max-width: 800px;">
+        <h2 class="n-h">Tętno</h2>
+        <p style="font-size: .9em; color: #555; margin-top: 0;">
+            Te wartości są zapisane na serwerze i obowiązują po zalogowaniu z każdego urządzenia.
+            Puste pole przy logowaniu niczego tu nie zmienia – usunąć wartość można tylko tutaj.
+        </p>
+        <form @submit.prevent="tSave()">
+            <label for="t-cap">Limit tętna od lekarza (puste = brak limitu)</label>
+            <input id="t-cap" type="number" min="80" max="220" x-model="tForm.hr_cap" placeholder="brak limitu">
+            <div class="grid-2" style="margin-top: 15px;">
+                <div><label for="t-rest">Tętno spoczynkowe (puste = Auto)</label>
+                    <input id="t-rest" type="number" min="30" max="100" x-model="tForm.hr_rest" :placeholder="tState.settings.hr_rest ? 'Auto' : 'Auto: ' + tState.fitness.hr_rest"></div>
+                <div><label for="t-max">Tętno maksymalne (puste = Auto)</label>
+                    <input id="t-max" type="number" min="120" max="230" x-model="tForm.hr_max" :placeholder="tState.settings.hr_max ? 'Auto' : 'Auto: ' + tState.fitness.hr_max"></div>
+            </div>
+            <button type="submit" :disabled="tBusy" x-text="tBusy ? 'Zapisuję…' : 'Zapisz'"></button>
+        </form>
+        <p class="note" style="margin-top: 14px;">Wykresy i kafelki na dashboardzie przeliczą się przy następnej analizie.
+            Limit wysiłku ustala lekarz, nie aplikacja.</p>
+    </div>
+</div>
+</template>

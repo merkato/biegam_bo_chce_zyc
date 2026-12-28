@@ -94,7 +94,7 @@ def test_unknown_hrv_format_falls_back_to_daily(analyze, garmin):
 def test_request_budget_returns_partial_result(analyze, garmin, monkeypatch):
     monkeypatch.setattr(gs.Gateway.__init__, "__defaults__", (3,))
     r = analyze()
-    assert r.status_code in (200, 404)
+    assert r.status_code == 200
     if r.status_code == 200:
         assert r.json()["sync"]["partial"] and r.json()["sync"]["calls"] == 3
 

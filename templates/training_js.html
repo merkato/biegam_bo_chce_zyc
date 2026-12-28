@@ -1,0 +1,33 @@
+<script>
+// Zakładka „Trening”: metody i stan wmieszane do komponentu dashboard().
+// Żadnych zapytań do Garmina – wszystko z /api/training/* na tokenie sesji z analizy.
+function trainingMixin() {
+    return {
+        tState: null, tBusy: false, tErr: '', tMsg: '',
+        tForm: { hr_cap: '', hr_rest: '', hr_max: '' },
+
+        tApply(st) {
+            this.tState = st;
+            if (this.data) this.data.settings = st.settings;     // pasek u góry
+            Object.keys(this.tForm).forEach(f => { this.tForm[f] = st.settings[f] ?? ''; });
+        },
+
+        async tRun(fn) {
+            this.tBusy = true; this.tErr = ''; this.tMsg = '';
+            try { await fn(); } catch (e) { this.tErr = e.message; } finally { this.tBusy = false; }
+        },
+
+        tLoad() { return this.tRun(async () => this.tApply(await this.nApi('/api/training/state'))); },
+
+        tSave() {
+            const v = (f) => this.tForm[f] === '' || this.tForm[f] == null ? null : Number(this.tForm[f]);
+            const old = this.tState.settings.hr_cap;
+            if (old && v('hr_cap') == null && !confirm(`Usunąć limit tętna ${old}?`)) { this.tForm.hr_cap = old; return; }
+            return this.tRun(async () => {
+                this.tApply(await this.nApi('/api/training/settings', { hr_cap: v('hr_cap'), hr_rest: v('hr_rest'), hr_max: v('hr_max') }));
+                this.tMsg = 'Zapisano.';
+            });
+        },
+    };
+}
+</script>

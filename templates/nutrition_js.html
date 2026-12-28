@@ -20,6 +20,7 @@ function nutritionMixin() {
         showTab(t) {
             this.tab = t;
             if (t === 'food' && !this.nState) this.nLoad();
+            if (t === 'train' && !this.tState) this.tLoad();
             if (t === 'dash') this.$nextTick(() => this._onResize && this._onResize());
         },
 

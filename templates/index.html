@@ -195,13 +195,14 @@
                 <div><label>Do kiedy analizować?</label><input type="date" x-model="endDate" required></div>
             </div>
             <div class="grid-2" style="margin-top: 15px;">
-                <div><label>Tętno spoczynkowe (puste = Auto)</label><input type="number" x-model="hrRest" placeholder="Wykryj automatycznie"></div>
-                <div><label>Tętno maksymalne (puste = Auto)</label><input type="number" x-model="hrMax" placeholder="Wykryj automatycznie"></div>
+                <div><label>Tętno spoczynkowe (opcjonalnie)</label><input type="number" x-model="hrRest" @input="hrRemembered = false" placeholder="puste = zapisane albo Auto"></div>
+                <div><label>Tętno maksymalne (opcjonalnie)</label><input type="number" x-model="hrMax" @input="hrRemembered = false" placeholder="puste = zapisane albo Auto"></div>
             </div>
             <div class="grid-2" style="margin-top: 15px;">
-                <div><label>Limit tętna od lekarza (opcjonalnie)</label><input type="number" x-model="hrCap" placeholder="np. 140"></div>
+                <div><label>Limit tętna od lekarza (opcjonalnie)</label><input type="number" x-model="hrCap" @input="hrRemembered = false" placeholder="puste = bez zmian"></div>
                 <div><label>Obwód talii w cm (opcjonalnie)</label><input type="number" step="0.5" x-model="waistCm" placeholder="np. 95"></div>
             </div>
+            <p style="color: #666; font-size: 0.85em; margin: 12px 0 0;">Podane tętna zapisują się na serwerze. Zmienisz je lub usuniesz w zakładce „Trening”.</p>
             <button type="submit">Generuj Dashboard</button>
         </form>
         <div x-show="error" style="background: #fee; color: #c00; padding: 10px; border-radius: 4px; margin-top: 15px;" x-text="error"></div>
@@ -214,34 +215,39 @@
     <div x-show="dataLoaded" x-cloak>
         <div class="tabs">
             <button type="button" :class="{on: tab === 'dash'}" @click="showTab('dash')">📈 Dashboard</button>
+            <button type="button" :class="{on: tab === 'train'}" @click="showTab('train')">🏃 Trening</button>
             <button type="button" :class="{on: tab === 'food'}" @click="showTab('food')">🥗 Żywienie</button>
         </div>
         <div class="card" style="background: #e6f2ff; border-left: 4px solid #1f77b4; padding: 12px; margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
             <span style="font-size: 0.9em;"><strong>Fizjologia:</strong> HR Rest <span x-text="debug.hr_rest"></span> | HR Max <span x-text="debug.hr_max"></span>
                 <template x-if="k.hr_max_tanaka"><span> (wiekowe ok. <span x-text="k.hr_max_tanaka"></span>)</span></template>
+                <template x-if="data && data.settings && data.settings.hr_cap"><span> | Limit <span x-text="data.settings.hr_cap"></span></span></template>
                 | Zapytań do Garmina: <span x-text="sync.calls"></span>
                 <template x-for="n in (sync.notes || [])"><span style="color:#b36b00;"> ⚠ <span x-text="n"></span></span></template></span>
             <span style="display: flex; gap: 14px; align-items: center;">
-                <a href="#" x-show="tab === 'dash'" @click.prevent="printReport()" style="color: #1f77b4; text-decoration: none; font-weight: bold; font-size: 0.9em;"
+                <a href="#" x-show="tab === 'dash' && !noTraining" @click.prevent="printReport()" style="color: #1f77b4; text-decoration: none; font-weight: bold; font-size: 0.9em;"
                    x-text="reportBusy ? '⏳ Przygotowuję raport…' : '📄 Raport PDF'"></a>
                 <a href="#" @click.prevent="reset()" style="color: #d62728; text-decoration: none; font-weight: bold; font-size: 0.9em;">[ Wyloguj / Zamknij ]</a>
             </span>
         </div>
 
         <div x-show="tab === 'dash'">
+        <div class="card" x-show="noTraining" style="border-left: 4px solid #1f77b4; margin-bottom: 20px;">
+            <b x-text="noTraining"></b> Pokazuję tętno spoczynkowe, HRV i wagę. Zakładki „Trening” i „Żywienie” działają normalnie.
+        </div>
         <!-- KAFELKI -->
         <div class="kpi-grid">
-            <div class="card kpi">
+            <div class="card kpi" x-show="!noTraining">
                 <h3>Prognoza 10 km</h3>
                 <div class="big" x-text="k.own_10k || '—'"></div>
                 <div class="sub"><template x-if="k.pace_10k"><span><span x-text="k.pace_10k"></span> min/km · </span></template>Garmin: <b x-text="k.garmin_10k || '—'"></b></div>
             </div>
-            <div class="card kpi">
+            <div class="card kpi" x-show="!noTraining">
                 <h3>Prognoza półmaratonu</h3>
                 <div class="big" x-text="k.own_hm || '—'"></div>
                 <div class="sub"><template x-if="k.pace_hm"><span><span x-text="k.pace_hm"></span> min/km · </span></template>Garmin: <b x-text="k.garmin_hm || '—'"></b></div>
             </div>
-            <div class="card kpi">
+            <div class="card kpi" x-show="!noTraining">
                 <h3>VO₂max (własny VDOT)</h3>
                 <div class="big"><span x-text="k.vdot ?? '—'"></span>
                     <span class="unit" :class="k.vdot_delta_28d > 0 ? 'up' : (k.vdot_delta_28d < 0 ? 'down' : '')"
@@ -249,7 +255,7 @@
                 <div class="sub">Garmin: <b x-text="k.vo2_garmin ?? '—'"></b>
                     <template x-if="k.vdot_runs"><span><br>z równych odcinków: <span x-text="k.vdot_seg"></span>/<span x-text="k.vdot_runs"></span> biegów (6 tyg.)</span></template></div>
             </div>
-            <div class="card kpi" :class="k.pace_ref_delta_s_28d < 0 ? 'good' : ''">
+            <div class="card kpi" x-show="!noTraining" :class="k.pace_ref_delta_s_28d < 0 ? 'good' : ''">
                 <h3>Tempo przy <span x-text="k.hr_ref"></span> bpm</h3>
                 <div class="big"><span x-text="k.pace_ref || '—'"></span> <span class="unit">min/km</span></div>
                 <div class="sub" x-show="k.pace_ref_delta_s_28d != null">
@@ -257,14 +263,14 @@
                           x-text="(k.pace_ref_delta_s_28d < 0 ? 'szybciej o ' : (k.pace_ref_delta_s_28d > 0 ? 'wolniej o ' : 'bez zmian ')) + (k.pace_ref_delta_s_28d ? Math.abs(k.pace_ref_delta_s_28d) + ' s/km' : '')"></span> niż 4 tyg. temu
                 </div>
             </div>
-            <div class="card kpi" :class="k.decoupling == null ? '' : (k.decoupling < 5 ? 'good' : (k.decoupling <= 10 ? 'warn' : 'alert'))">
+            <div class="card kpi" x-show="!noTraining" :class="k.decoupling == null ? '' : (k.decoupling < 5 ? 'good' : (k.decoupling <= 10 ? 'warn' : 'alert'))">
                 <h3>Dryf tętna (Pa:HR)</h3>
                 <div class="big"><span x-text="k.decoupling != null ? k.decoupling : '—'"></span> <span class="unit" x-show="k.decoupling != null">%</span></div>
                 <div class="sub" x-show="k.decoupling != null">mediana z <span x-text="k.decoupling_n"></span> ost. biegów ≥40 min (6 tyg.) ·
                     <b x-text="k.decoupling < 5 ? 'solidna baza' : (k.decoupling <= 10 ? 'baza do budowy' : 'za długo / za mocno')"></b></div>
                 <div class="sub" x-show="k.decoupling == null" style="color:#999;">Brak pewnych biegów ≥40 min z ostatnich 6 tygodni</div>
             </div>
-            <div class="card kpi" :class="loadClass()">
+            <div class="card kpi" x-show="!noTraining" :class="loadClass()">
                 <h3>Obciążenie</h3>
                 <div class="big"><span x-text="k.ctl ?? '—'"></span> <span class="unit">CTL</span></div>
                 <div class="sub">Forma (TSB): <b x-text="sign(k.tsb)"></b> — <span x-text="tsbText()"></span><br>
@@ -304,23 +310,23 @@
             </template>
         </div>
 
-        <div class="top-grid">
+        <div class="top-grid" x-show="!noTraining">
             <div class="card"><div id="chart-heatmap" class="plot-container" style="height: 420px;"></div></div>
             <div class="card"><div id="chart-endurance" class="plot-container" style="height: 420px;"></div></div>
         </div>
 
         <div class="charts-grid">
-            <div class="card"><div id="chart-pred" class="plot-container"></div></div>
-            <div class="card"><div id="chart-vo2" class="plot-container"></div></div>
-            <div class="card"><div id="chart-pace-ref" class="plot-container"></div></div>
-            <div class="card"><div id="chart-dec" class="plot-container"></div></div>
+            <div class="card" x-show="!noTraining"><div id="chart-pred" class="plot-container"></div></div>
+            <div class="card" x-show="!noTraining"><div id="chart-vo2" class="plot-container"></div></div>
+            <div class="card" x-show="!noTraining"><div id="chart-pace-ref" class="plot-container"></div></div>
+            <div class="card" x-show="!noTraining"><div id="chart-dec" class="plot-container"></div></div>
             <div class="card"><div id="chart-ef" class="plot-container"></div></div>
             <div class="card"><div id="chart-rhr" class="plot-container"></div></div>
             <div class="card"><div id="chart-weight" class="plot-container"></div></div>
             <div class="card" x-show="k.hr_cap"><div id="chart-cap" class="plot-container"></div></div>
         </div>
 
-        <details class="more" @toggle="if ($event.target.open) $nextTick(() => drawExtra())">
+        <details class="more" x-show="!noTraining" @toggle="if ($event.target.open) $nextTick(() => drawExtra())">
             <summary>Więcej wykresów: moc, krzywa MMP, biomechanika</summary>
             <div class="charts-grid">
                 <div class="card"><div id="chart-mmp" class="plot-container"></div></div>
@@ -329,7 +335,7 @@
             </div>
         </details>
 
-        <p class="note">
+        <p class="note" x-show="!noTraining">
             Prognozy własne: VO₂max szacowane z biegów ≥20 min (koszt tlenowy tempa wg Danielsa / %HRR) – z 5-minutowych
             odcinków równego biegu z pierwszych ~30 min po rozgrzewce, bez marszu i postojów (dalsza część biegu to już zmęczenie –
             pokazuje je wykres dryfu). Tak samo liczone jest tempo przy tętnie. Szczegóły biegów dociągane stopniowo; do tego czasu ze średniej biegu (puste kropki).
@@ -338,6 +344,9 @@
             traktuj je jako miarę formy, nie cel do pobiegnięcia. Beta-blokery zaniżają tętno i zawyżają szacunki oparte na HR.
             Cel BMI: WHO 18,5–24,9; dla 65+ przyjęto 23–27. To nie jest porada medyczna.
         </p>
+        </div>
+        <div x-show="tab === 'train'">
+            {% include "training.html" %}
         </div>
         <div x-show="tab === 'food'">
             {% include "nutrition.html" %}
@@ -349,6 +358,7 @@
 </div>
 
 {% include "nutrition_js.html" %}
+{% include "training_js.html" %}
 <script>
 const CHART_IDS = ['chart-heatmap', 'chart-endurance', 'chart-pred', 'chart-vo2', 'chart-pace-ref', 'chart-dec', 'chart-ef',
                    'chart-rhr', 'chart-weight', 'chart-cap', 'chart-mmp', 'chart-pow', 'chart-biomech'];
@@ -370,9 +380,15 @@ document.addEventListener('alpine:init', () => {
 
     Alpine.data('dashboard', () => ({
         ...nutritionMixin(),
+        ...trainingMixin(),
         email: saved.email || '', password: '', startDate: formatDate(pastDate), endDate: formatDate(today),
-        hrRest: saved.hrRest || '', hrMax: saved.hrMax || '', hrCap: saved.hrCap || '', waistCm: saved.waistCm || '',
+        hrRest: saved.hrRest || '', hrMax: saved.hrMax || '', hrCap: saved.hrCap || '',
+        // tętna z localStorage starszej wersji strony: jednorazowo uzupełniają braki na serwerze
+        hrRemembered: !!(saved.hrRest || saved.hrMax || saved.hrCap), waistCm: saved.waistCm || '',
         loading: false, dataLoaded: false, error: '', debug: {}, sync: {}, k: {}, data: null, extraDrawn: false, reportBusy: false,
+
+        // komunikat, gdy w zakresie nie ma treningów (dashboard pokazuje wtedy tylko zdrowie)
+        get noTraining() { return (this.data && this.data.no_training) || ''; },
 
         sign(v) { return v == null ? '—' : (v > 0 ? '+' : '') + v; },
         tsbText() {
@@ -392,13 +408,13 @@ document.addEventListener('alpine:init', () => {
 
         async fetchData() {
             this.loading = true; this.error = '';
-            try { localStorage.setItem(STORE_KEY, JSON.stringify({ email: this.email, hrRest: this.hrRest, hrMax: this.hrMax, hrCap: this.hrCap, waistCm: this.waistCm })); } catch (e) {}
             const formData = new FormData();
             formData.append('email', this.email); formData.append('password', this.password);
             formData.append('start_date', this.startDate); formData.append('end_date', this.endDate);
             if (this.hrRest) formData.append('user_hr_rest', this.hrRest);
             if (this.hrMax) formData.append('user_hr_max', this.hrMax);
             if (this.hrCap) formData.append('hr_cap', this.hrCap);
+            if (this.hrRemembered) formData.append('hr_remembered', 'true');
             if (this.waistCm) formData.append('waist_cm', this.waistCm);
 
             try {
@@ -412,7 +428,10 @@ document.addEventListener('alpine:init', () => {
                     throw new Error(`Błąd serwera (HTTP ${response.status}).`);
                 }
                 const data = await response.json();
-                this.session = data.session || ''; this.nState = null;
+                this.session = data.session || ''; this.nState = null; this.tState = null;
+                // Tętna są już na serwerze; w przeglądarce ich nie pamiętamy, żeby stara wartość nie nadpisała nowej.
+                this.hrRest = ''; this.hrMax = ''; this.hrCap = ''; this.hrRemembered = false;
+                try { localStorage.setItem(STORE_KEY, JSON.stringify({ email: this.email, waistCm: this.waistCm })); } catch (e) {}
                 this.data = data; this.debug = data.debug; this.sync = data.sync || {}; this.k = data.kpi || {};
                 this.extraDrawn = false;
                 this.loading = false;
@@ -454,12 +473,7 @@ document.addEventListener('alpine:init', () => {
             if (el) el.innerHTML = `<p style="text-align:center; padding-top:150px; color:#999;">${text}</p>`;
         },
 
-        drawCharts(data) {
-            const topLegend = { orientation: 'h', yanchor: 'bottom', y: 1.02, xanchor: 'left', x: 0, font: {size: 11} };
-            const todayStr = new Date().toISOString().split('T')[0];
-            const todayLine = { type: 'line', x0: todayStr, x1: todayStr, y0: 0, y1: 1, yref: 'paper', line: {color: 'black', dash: 'dot'} };
-            const F = data.fitness || {}, H = data.health || {};
-
+        drawTraining(data, F, topLegend, todayLine) {
             // WORKOUT MAP
             this.renderPlot('chart-heatmap', [{
                 z: data.hm_z, x: data.hm_x, y: data.hm_y, type: 'heatmap',
@@ -556,6 +570,15 @@ document.addEventListener('alpine:init', () => {
                     margin: { t: 60, b: 40, l: 55, r: 15 }
                 });
             } else this.empty('chart-dec', 'Brak biegów ≥40 min z tętnem i tempem');
+        },
+
+        drawCharts(data) {
+            const topLegend = { orientation: 'h', yanchor: 'bottom', y: 1.02, xanchor: 'left', x: 0, font: {size: 11} };
+            const todayStr = new Date().toISOString().split('T')[0];
+            const todayLine = { type: 'line', x0: todayStr, x1: todayStr, y0: 0, y1: 1, yref: 'paper', line: {color: 'black', dash: 'dot'} };
+            const F = data.fitness || {}, H = data.health || {};
+
+            if (!data.no_training) this.drawTraining(data, F, topLegend, todayLine);
 
             // EF vs HRV
             const bandX = [], bandU = [], bandL = [];
@@ -563,9 +586,9 @@ document.addEventListener('alpine:init', () => {
             this.renderPlot('chart-ef', [
                 { x: bandX.concat(bandX.slice().reverse()), y: bandU.concat(bandL.slice().reverse()), fill: 'toself', fillcolor: 'rgba(44, 160, 44, 0.15)', line: {color: 'transparent'}, name: 'Norma HRV', yaxis: 'y2', type: 'scatter', hoverinfo: 'skip' },
                 { x: data.dates, y: data.hrv_7d, mode: 'lines', name: 'HRV (7d)', line: {color: '#2ca02c', width: 2.5}, yaxis: 'y2' },
-                { x: data.dates, y: data.ef, mode: 'markers', name: 'EF (moc/HR)', marker: {color: '#ff7f0e', size: 7} }, ...this.trend(data, 'ef')
+                { x: data.dates, y: data.ef, mode: 'markers', name: 'EF (moc/HR)', visible: !data.no_training, marker: {color: '#ff7f0e', size: 7} }, ...this.trend(data, 'ef')
             ], {
-                title: { text: 'Efektywność (EF) vs HRV', x: 0 }, legend: topLegend, yaxis: { title: 'EF' },
+                title: { text: data.no_training ? 'HRV' : 'Efektywność (EF) vs HRV', x: 0 }, legend: topLegend, yaxis: { title: 'EF', visible: !data.no_training },
                 yaxis2: { title: 'HRV (ms)', overlaying: 'y', side: 'right', showgrid: false }, hovermode: 'x unified', margin: { t: 75, b: 40, l: 45, r: 45 }
             });
 
@@ -804,7 +827,7 @@ document.addEventListener('alpine:init', () => {
 
         reset() {
             if (this.session) fetch('/api/logout', { method: 'POST', headers: { 'Authorization': 'Bearer ' + this.session } }).catch(() => {});
-            this.session = ''; this.nState = null; this.tab = 'dash'; this.nErr = ''; this.nMsg = '';
+            this.session = ''; this.nState = null; this.tState = null; this.tErr = ''; this.tMsg = ''; this.tab = 'dash'; this.nErr = ''; this.nMsg = '';
             if (this._onResize) { window.removeEventListener('resize', this._onResize); this._onResize = null; }
             this.dataLoaded = false; this.data = null; this.k = {};
             CHART_IDS.forEach(id => { const el = document.getElementById(id); if (el) Plotly.purge(el); });

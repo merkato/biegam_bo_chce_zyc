@@ -26,6 +26,7 @@ def test_kpis_from_synthetic_data(analyze):
     assert j["debug"]["hr_max"] == 176                # skoki czujnika (215) pominięte
     assert k["vdot_seg"] > 0 and k["vdot_seg"] <= k["vdot_runs"]
     assert k["hr_ref"] == 160                         # limit od lekarza ma pierwszeństwo
+    store.set_meta(EMAIL, "training_settings", {})      # limit usunięty w zakładce „Trening”
     assert analyze(days=90).json()["kpi"]["hr_ref"] == 130   # 49 + 65% rezerwy = 131,6 → co 5 bpm
 
 
@@ -116,10 +117,11 @@ def _offset_for(remainder14: int) -> int:
     return next(o for o in range(1, 15) if (TODAY - timedelta(days=o)).toordinal() % 14 == remainder14)
 
 
-def test_only_excluded_types_in_range_is_404(analyze):
+def test_only_excluded_types_in_range_is_no_training(analyze):
     # ordinal % 14 == 13: tylko rower szosowy i bieg na stadionie – oba pomijane
     r = analyze(days=0, end_offset=_offset_for(13))
-    assert r.status_code == 404, r.text
+    assert r.status_code == 200, r.text
+    assert "Brak treningów" in r.json()["no_training"]
 
 
 def test_day_with_only_hike_counts_load_but_not_running(analyze):
