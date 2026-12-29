@@ -460,30 +460,32 @@ def _runs(data: _Data, plan: dict | None) -> list[tuple[date, dict, dict]]:
             for d, s in options if s and s["kind"] != "walk"]
 
 
+def _done_days(data: _Data) -> set[date]:
+    """Dni z wykonanym treningiem. Dziś liczy się dopiero, gdy karta uzna trening za zrobiony."""
+    return {d for d in data.trained() if d != data.today} | ({data.today} if data.today_done else set())
+
+
 def _garmin_view(data: _Data, plan: dict | None) -> dict:
-    """Co można wysłać do kalendarza Garmin i co już tam jest."""
-    runs, sent = _runs(data, plan), garmin_calendar.current(data.email)
-    nxt = runs[0] if runs else None
-    today = data.today.isoformat()
-    # Zegarek pokazuje stary trening: dziś jest złagodzony lub odwołany, a przyszły zniknął z planu albo się zmienił.
-    planned = next((w for d, w, _ in runs if sent and d.isoformat() == sent["date"]), None)
-    waiting = bool(sent) and (sent["date"] > today or (sent["date"] == today and not data.today_done))
-    stale = waiting and garmin_calendar.outdated(sent, planned)
-    return {"next": nxt and {"date": nxt[0].isoformat(), "name": nxt[2]["name"], "text": engine.describe(nxt[2]),
-                             "key": garmin_calendar.key(nxt[0], nxt[1])},
-            "sent": sent and {"date": sent["date"], "name": sent["name"], "status": sent["status"], "key": sent["key"],
-                              "stale": stale}}
+    """Co jest w kalendarzu Garmin od dziś, a co trzeba wysłać, zmienić albo usunąć."""
+    runs, have = _runs(data, plan), garmin_calendar.items(data.email)
+    diff = garmin_calendar.changes(have, {d: w for d, w, _ in runs}, data.today, _done_days(data))
+    state = lambda d: "ok" if d not in diff["send"] else "new" if d not in have else \
+        "changed" if have[d]["status"] == "scheduled" else "unfinished"
+    return {"key": garmin_calendar.week_key([(d, w) for d, w, _ in runs]) if runs else None,
+            "runs": [{"date": d.isoformat(), "name": s["name"], "state": state(d)} for d, _, s in runs],
+            "remove": [{"date": d.isoformat(), "name": have[d]["name"]} for d in diff["remove"]],
+            "changes": len(diff["send"]) + len(diff["remove"]), "own": len(have)}
 
 
-def workout_to_send(email: str, today: date, key: str) -> tuple[date, dict]:
-    """Trening o podanym skrócie, czyli dokładnie ten, który użytkownik zobaczył przed kliknięciem."""
+def week_to_send(email: str, today: date, key: str) -> tuple[dict[date, dict], set[date]]:
+    """(treningi do wysłania, dni z treningiem) – dokładnie to, co użytkownik zobaczył przed kliknięciem."""
     data = _Data(email, today)
     plan = data.plans.get(data.mon.isoformat()) if data.mode != "pause" and data.mon.isoformat() in data.weeks else None
     _today(data, plan)
-    for d, workout, _ in _runs(data, plan):
-        if garmin_calendar.key(d, workout) == key:
-            return d, workout
-    raise ValueError("Trening zmienił się od otwarcia karty. Sprawdź go i wyślij jeszcze raz.")
+    runs = _runs(data, plan)
+    if not runs or garmin_calendar.week_key([(d, w) for d, w, _ in runs]) != key:
+        raise ValueError("Plan zmienił się od otwarcia karty. Sprawdź go i wyślij jeszcze raz.")
+    return {d: w for d, w, _ in runs}, _done_days(data)
 
 
 def state(email: str, today: date) -> dict:

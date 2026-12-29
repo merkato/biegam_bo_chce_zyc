@@ -1,6 +1,7 @@
-"""Jeden trening w kalendarzu Garmin: treść, wysłanie, usunięcie i zachowanie po błędach."""
+"""Tydzień w kalendarzu Garmin: treść, wysłanie, aktualizacja, usunięcie i zachowanie po błędach."""
 import json
 import time
+from datetime import timedelta
 
 import pytest
 
@@ -60,64 +61,147 @@ def test_place_and_weather_are_not_sent():
     assert "°C" not in text and "@" not in text
 
 
+# --- różnice (czysta funkcja) ------------------------------------------------------------
+
+day = lambda n: TODAY + timedelta(days=n)
+workout = lambda n, total=37, top=141: G.build(day(n), E.steady("easy", total), top, top, 50, 180)
+
+
+def item(n, total=37, status="scheduled", **kw):
+    w = workout(n, total)
+    return {"date": str(day(n)), "name": w["workoutName"], "text": w["description"], "hr_top": 141, "workout_id": 7, "schedule_id": 8,
+            "status": status, **kw}
+
+
+def test_changes_between_calendar_and_plan():
+    diff = lambda have, want, done=(): G.changes({day(n): x for n, x in have.items()}, {day(n): w for n, w in want.items()}, TODAY,
+                                                 {day(n) for n in done})
+    days = lambda **kw: {k: [day(n) for n in kw.get(k, [])] for k in ("remove", "send", "tidy")}
+    assert diff({}, {0: workout(0), 2: workout(2)}) == days(send=[0, 2])
+    assert diff({0: item(0), 2: item(2)}, {0: workout(0), 2: workout(2)}) == days()
+    assert diff({0: item(0), 2: item(2)}, {0: workout(0), 2: workout(2, 30)}) == days(send=[2])
+    assert diff({2: item(2)}, {3: workout(3)}) == days(remove=[2], send=[3])                 # przełożony
+    assert diff({2: item(2, status="created")}, {2: workout(2)}) == days(send=[2])           # niedokończony
+    assert diff({0: item(0)}, {}) == days(remove=[0]) and diff({0: item(0)}, {}, done=[0]) == days()
+    assert diff({-1: item(-1), -2: item(-2), -9: item(-9)}, {}, done=[-2, -9]) == days(tidy=[-9, -1])
+
+
+def test_outdated_compares_content_and_ceiling():
+    x = item(0)
+    assert not G.outdated(x, workout(0)) and not G.outdated(x, workout(0, top=150))
+    assert G.outdated(x, workout(0, 30)) and G.outdated(x, workout(0, top=130)) and G.outdated(x, None)
+
+
 # --- wysłanie i usunięcie ---------------------------------------------------------------
+
+def put_plan(**sessions):
+    """Plan bieżącego tygodnia: d0 = dziś, d1 = jutro… (minuty spokojnego biegu)."""
+    store.save_training("training_plans", EMAIL, str(MON), {
+        "v": E.PLAN_VERSION, "monday": str(MON), "mode": "return", "light": False, "why": "Test",
+        "sessions": {str(day(int(k[1:]))): {**E.steady("easy", m), "window": None} for k, m in sessions.items()}})
+
 
 @pytest.fixture
 def cal(tab, garmin):
-    """Karta z biegiem na dziś; zwraca (tab, konto Garmina) z czystym dziennikiem wywołań."""
+    """Karta z biegiem dziś i pojutrze; zwraca (tab, konto Garmina) z czystym dziennikiem wywołań."""
     tab("prefs", prefs())
     tab("week", {"monday": str(MON), "week": FREE})
-    store.save_training("training_plans", EMAIL, str(MON), {
-        "v": E.PLAN_VERSION, "monday": str(MON), "mode": "return", "light": False, "why": "Test",
-        "sessions": {str(TODAY): {**E.steady("easy", 37), "window": None}}})
+    put_plan(d0=37, d2=50)
     garmin.calls.clear()
     return tab, garmin
 
 
+def view(tab):
+    return tab("state")["garmin"]
+
+
 def send(tab, code=200):
-    return tab("calendar/send", {"key": tab("state")["garmin"]["next"]["key"]}, code)
+    return tab("calendar/send", {"key": view(tab)["key"]}, code)
+
+
+def in_garmin(garmin):
+    """{dzień: nazwa treningu} w kalendarzu, bez wpisu użytkownika."""
+    return {x["date"]: garmin.workouts[x["workoutId"]]["workoutName"] for i, x in garmin.schedule.items() if i != 5}
+
+
+def assert_synced(tab, garmin, *minutes):
+    g = view(tab)
+    assert g["changes"] == 0 and all(r["state"] == "ok" for r in g["runs"])
+    got = in_garmin(garmin)
+    assert [int(n.split(" min")[0].split()[-1]) for _, n in sorted(got.items())] == list(minutes)
+    assert len(garmin.workouts) == len(got) + 1 and garmin.workouts[1] == OWN[1] and 5 in garmin.schedule
 
 
 def test_state_does_not_touch_garmin(cal):
     tab, garmin = cal
-    g = tab("state")["garmin"]
-    assert g["next"]["date"] == str(TODAY) and g["sent"] is None and garmin.calls == []
+    g = view(tab)
+    assert [(r["date"], r["state"]) for r in g["runs"]] == [(str(day(0)), "new"), (str(day(2)), "new")]
+    assert g["changes"] == 2 and g["own"] == 0 and garmin.calls == []
 
 
-def test_send_and_remove_touch_only_own_workout(cal):
+def test_whole_week_is_sent_and_removed(cal):
     tab, garmin = cal
-    sent = send(tab)["garmin"]["sent"]
-    assert garmin.kinds() == ["upload_workout", "schedule_workout"]
-    assert sent["status"] == "scheduled" and sent["date"] == str(TODAY) and not sent["stale"]
-    assert len(garmin.workouts) == 2 and len(garmin.schedule) == 2
+    send(tab)
+    assert garmin.kinds() == ["upload_workout", "schedule_workout"] * 2
+    assert_synced(tab, garmin, 37, 50)
     garmin.calls.clear()
-    assert tab("calendar/remove", {})["garmin"]["sent"] is None
-    assert garmin.kinds() == ["unschedule_workout", "delete_workout"]
+    send(tab)                                                       # drugie kliknięcie nic nie wysyła
+    assert garmin.calls == []
+    g = tab("calendar/remove", {})["garmin"]
+    assert g["own"] == 0 and garmin.kinds() == ["unschedule_workout", "delete_workout"] * 2
     assert garmin.workouts == OWN and list(garmin.schedule) == [5]
 
 
-def test_second_click_does_not_duplicate(cal):
+def test_only_differences_are_sent(cal):
     tab, garmin = cal
     send(tab)
+    ids = set(garmin.workouts)
+    put_plan(d0=37, d2=60)
+    assert [r["state"] for r in view(tab)["runs"]] == ["ok", "changed"]
     garmin.calls.clear()
     send(tab)
-    assert garmin.calls == [] and len(garmin.workouts) == 2
+    assert garmin.kinds() == ["update_workout"] and set(garmin.workouts) == ids      # ten sam trening, nowa treść
+    assert_synced(tab, garmin, 37, 60)
+
+    put_plan(d0=37, d3=60)                                          # przełożony na inny dzień
+    g = view(tab)
+    assert [r["date"] for r in g["remove"]] == [str(day(2))] and g["changes"] == 2
+    garmin.calls.clear()
+    send(tab)
+    assert garmin.kinds() == ["unschedule_workout", "delete_workout", "upload_workout", "schedule_workout"]
+    assert_synced(tab, garmin, 37, 60)
 
 
-def test_only_the_workout_seen_on_card_is_sent(cal):
+@pytest.mark.parametrize("why", ["rejected", "deleted"])
+def test_failed_update_replaces_workout(cal, why):
     tab, garmin = cal
-    tab("calendar/send", {"key": "inny"}, 422)
+    send(tab)
+    put_plan(d0=37, d2=60)
+    if why == "rejected":
+        garmin.fail = {"update_workout": 400}
+    else:                                                           # skasowany ręcznie w Connect
+        i = max(garmin.workouts)
+        del garmin.workouts[i]
+        garmin.schedule = {k: x for k, x in garmin.schedule.items() if x["workoutId"] != i}
+    send(tab)
+    assert_synced(tab, garmin, 37, 60)
+
+
+def test_only_the_week_seen_on_card_is_sent(cal):
+    tab, garmin = cal
+    old = view(tab)["key"]
+    put_plan(d0=37, d2=60)
+    tab("calendar/send", {"key": old}, 422)
     assert garmin.calls == []
 
 
-def test_eased_workout_marks_sent_one_as_stale(cal):
+def test_eased_workout_needs_update(cal):
     tab, garmin = cal
     send(tab)
     g = tab("day", {"feeling": "bad", "minutes": None})["garmin"]
-    assert g["sent"]["stale"]
-    if g["next"]:
-        tab("calendar/send", {"key": g["next"]["key"]}, 422)        # najpierw usuń stary
-    assert len(garmin.workouts) == 2
+    assert [x["date"] for x in g["remove"]] == [str(TODAY)] and [r["state"] for r in g["runs"]] == ["ok"]
+    send(tab)
+    assert_synced(tab, garmin, 50)
 
 
 def test_small_heart_rate_change_is_not_a_new_plan(cal):
@@ -125,46 +209,39 @@ def test_small_heart_rate_change_is_not_a_new_plan(cal):
     limits = lambda hr_max: tab("settings", {"hr_cap": None, "hr_rest": 50, "hr_max": hr_max})
     limits(180)
     send(tab)
-    assert limits(178)["garmin"]["sent"]["stale"] is False
-    assert limits(165)["garmin"]["sent"]["stale"] is True          # granica spadła wyraźnie
-
-
-def test_outdated_compares_content_and_ceiling():
-    w = lambda total, top: G.build(TODAY, E.steady("easy", total), top, top, 50, 180)
-    item = {"text": w(37, 141)["description"], "hr_top": 141}
-    assert not G.outdated(item, w(37, 141)) and not G.outdated(item, w(37, 150))
-    assert G.outdated(item, w(30, 141)) and G.outdated(item, w(37, 130)) and G.outdated(item, None)
-
-
-def test_later_workout_is_compared_with_its_own_day(cal):
-    """Wysłany trening z innego dnia niż najbliższy bieg nie jest nieaktualny."""
-    from datetime import timedelta
-    from training import service
-    data = service._Data(EMAIL, TODAY)
-    later = TODAY + timedelta(days=2)
-    plan = {"sessions": {str(TODAY): E.steady("easy", 30), str(later): E.steady("easy", 45)}}
-    data.today_session = plan["sessions"][str(TODAY)]
-    d, workout, _ = service._runs(data, plan)[1]
-    G._save(EMAIL, {"date": str(d), "key": G.key(d, workout), "name": "x", "text": workout["description"],
-                    "hr_top": G.hr_top(workout), "workout_id": 7, "schedule_id": 8, "status": "scheduled"})
-    view = service._garmin_view(data, plan)
-    assert view["next"]["date"] == str(TODAY) and view["sent"]["date"] == str(later) and not view["sent"]["stale"]
+    assert limits(178)["garmin"]["changes"] == 0
+    assert limits(165)["garmin"]["changes"] == 2                    # granica spadła wyraźnie
 
 
 def test_alarm_still_allows_removal(cal):
     tab, garmin = cal
     send(tab)
     g = tab("day", {"feeling": "alarm", "minutes": None})["garmin"]
-    assert g["next"] is None and g["sent"]["stale"]
+    assert g["runs"] == [] and g["key"] is None and len(g["remove"]) == 2
     tab("calendar/remove", {})
     assert garmin.workouts == OWN
 
 
-def test_done_workout_is_not_stale(cal):
-    tab, _ = cal
+def test_done_workout_stays_in_garmin(cal):
+    tab, garmin = cal
+    tab("settings", {"hr_cap": None, "hr_rest": 50, "hr_max": 180})      # inaczej jedyny bieg wyznaczyłby HR max
     send(tab)
     activity(40)
-    assert tab("state")["garmin"]["sent"]["stale"] is False
+    g = view(tab)
+    assert g["changes"] == 0 and [r["date"] for r in g["runs"]] == [str(day(2))]
+    garmin.calls.clear()
+    send(tab)
+    assert garmin.calls == [] and len(garmin.workouts) == 3
+
+
+def test_missed_past_workout_is_tidied_up(cal):
+    tab, garmin = cal
+    send(tab)
+    with store.connect() as db:                                     # wczorajszy, nieodbyty
+        db.execute("UPDATE garmin_workouts SET date=? WHERE date=?", (str(day(-1)), str(TODAY)))
+    assert view(tab)["remove"] == []                                # zegarka już nie dotyczy, więc bez ostrzeżenia
+    send(tab)
+    assert_synced(tab, garmin, 37, 50)
 
 
 @pytest.mark.parametrize("method", ["upload_workout", "schedule_workout"])
@@ -173,10 +250,36 @@ def test_uncertain_write_is_finished_without_duplicates(cal, method, mode):
     tab, garmin = cal
     garmin.fail = {method: mode}
     send(tab, 502)
-    assert tab("state")["garmin"]["sent"]["status"] in ("pending", "created")
+    assert [r["state"] for r in view(tab)["runs"]] == ["unfinished", "new"]
     garmin.fail = {}
-    assert send(tab)["garmin"]["sent"]["status"] == "scheduled"
-    assert len(garmin.workouts) == 2 and len(garmin.schedule) == 2
+    send(tab)
+    assert_synced(tab, garmin, 37, 50)
+
+
+@pytest.mark.parametrize("mode", ["lost", "down"])
+def test_uncertain_update_is_repeated(cal, mode):
+    tab, garmin = cal
+    send(tab)
+    put_plan(d0=37, d2=60)
+    garmin.fail = {"update_workout": mode}
+    send(tab, 502)
+    garmin.fail = {}
+    put_plan(d0=37, d2=50)                                          # powrót do starego planu: w Garminie może być nowy
+    assert view(tab)["changes"] == 1
+    send(tab)
+    assert_synced(tab, garmin, 37, 50)
+
+
+@pytest.mark.parametrize("method", ["unschedule_workout", "delete_workout"])
+@pytest.mark.parametrize("mode", ["lost", "down"])
+def test_uncertain_removal_is_finished(cal, method, mode):
+    tab, garmin = cal
+    send(tab)
+    garmin.fail = {method: mode}
+    tab("calendar/remove", {}, 502)
+    garmin.fail = {}
+    tab("calendar/remove", {})
+    assert garmin.workouts == OWN and list(garmin.schedule) == [5]
 
 
 @pytest.mark.parametrize("method", ["upload_workout", "schedule_workout"])
@@ -194,22 +297,33 @@ def test_rejected_workout_leaves_nothing(cal):
     tab, garmin = cal
     garmin.fail = {"upload_workout": 400}
     assert "odrzucił" in send(tab, 502)["detail"]
-    assert tab("state")["garmin"]["sent"] is None and garmin.workouts == OWN
+    assert view(tab)["own"] == 0 and garmin.workouts == OWN
 
 
 def test_answers_without_ids_are_looked_up(cal):
     tab, garmin = cal
     garmin.bare = True
-    assert send(tab)["garmin"]["sent"]["status"] == "scheduled"
+    send(tab)
+    assert_synced(tab, garmin, 37, 50)
     tab("calendar/remove", {})
     assert garmin.workouts == OWN and list(garmin.schedule) == [5]
 
 
-def test_workout_deleted_by_hand_counts_as_removed(cal):
+def test_budget_stops_and_second_click_finishes(cal, monkeypatch):
+    tab, garmin = cal
+    monkeypatch.setattr(G, "BUDGET", 3)
+    assert "jeszcze raz" in send(tab, 502)["detail"]
+    send(tab)
+    assert_synced(tab, garmin, 37, 50)
+
+
+def test_workout_sent_by_previous_version_is_recognised(cal):
+    """Zapis z próby z jednym treningiem ma dodatkowe pole `key`."""
     tab, garmin = cal
     send(tab)
-    garmin.workouts, garmin.schedule = dict(OWN), {}
-    assert tab("calendar/remove", {})["garmin"]["sent"] is None
+    with store.connect() as db:
+        db.execute("UPDATE garmin_workouts SET data=json_set(data, '$.key', 'stary')")
+    assert view(tab)["changes"] == 0
 
 
 def test_rate_limit_on_write_starts_cooldown(cal):

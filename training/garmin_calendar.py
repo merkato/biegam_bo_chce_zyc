@@ -1,4 +1,4 @@
-"""Treningi biegowe w kalendarzu Garmin Connect: budowanie, wysłanie i usunięcie jednego treningu.
+"""Treningi biegowe w kalendarzu Garmin Connect: najwyżej jeden na dzień, synchronizowane z planem tygodnia.
 
 Zmieniamy i kasujemy wyłącznie to, co sami utworzyliśmy (tabela `garmin_workouts`). Stan zapisujemy
 po każdym zapytaniu, więc przerwaną wysyłkę można dokończyć albo cofnąć bez duplikatów:
@@ -10,7 +10,7 @@ po każdym zapytaniu, więc przerwaną wysyłkę można dokończyć albo cofną�
 import hashlib
 import json
 import logging
-from datetime import date
+from datetime import date, timedelta
 
 from garminconnect import GarminConnectConnectionError, GarminConnectNotFoundError
 from garminconnect.workout import (
@@ -32,7 +32,8 @@ from .schema import config
 
 log = logging.getLogger("biegam.calendar")
 
-BUDGET = 8
+BUDGET = 40                      # tydzień to zwykle 6–8 zapytań; zapas na wymianę i sprzątanie
+KEEP_DAYS = 7                    # tyle dni wykonany trening zostaje w Garminie, zanim go sprzątniemy
 TABLE = "garmin_workouts"
 TALK = "Swobodna rozmowa pełnymi zdaniami."
 TALK_HARD = "Mocniejsze odcinki bez zadyszki, reszta spokojnie."
@@ -86,6 +87,29 @@ def outdated(item: dict, workout: dict | None) -> bool:
             or hr_top(workout) < item["hr_top"] - config().hr.watch_tolerance)
 
 
+def week_key(runs: list[tuple[date, dict]]) -> str:
+    """Skrót całego tygodnia widocznego na karcie."""
+    return hashlib.sha256("".join(key(d, w) for d, w in runs).encode()).hexdigest()[:16]
+
+
+def changes(items: dict[date, dict], wanted: dict[date, dict], today: date, done: set[date]) -> dict:
+    """Co zrobić, żeby kalendarz zgadzał się z planem: {remove, send, tidy} – listy dni.
+
+    remove: jest w Garminie, a w planie go nie ma; send: nowy, zmieniony albo niedokończony;
+    tidy: przeszłe (nieodbyte od razu, wykonane po KEEP_DAYS), nie wpływają już na zegarek.
+    """
+    out = {"remove": [], "send": [], "tidy": []}
+    for d, x in sorted(items.items()):
+        if d < today:
+            if d not in done or (today - d).days > KEEP_DAYS:
+                out["tidy"].append(d)
+        elif d not in wanted and not (d == today and d in done):
+            out["remove"].append(d)
+    out["send"] = [d for d, w in sorted(wanted.items())
+                   if d not in items or items[d]["status"] != "scheduled" or outdated(items[d], w)]
+    return out
+
+
 def _id(obj, *names) -> int | None:
     """Pierwszy dodatni identyfikator o jednej z nazw (format odpowiedzi jest nieudokumentowany)."""
     if isinstance(obj, dict):
@@ -125,10 +149,10 @@ def _write(gw: Gateway, method: str, *args):
     return res
 
 
-def current(email: str) -> dict | None:
-    """Trening wysłany przez aplikację (w próbie najwyżej jeden)."""
+def items(email: str) -> dict[date, dict]:
+    """Treningi utworzone przez aplikację: {dzień: stan}."""
     rows = store.load_training(TABLE, email, "0000-00-00", "9999-99-99")
-    return next(({**x, "date": d} for d, x in rows.items()), None)
+    return {date.fromisoformat(d): {**x, "date": d} for d, x in rows.items()}
 
 
 def _save(email: str, item: dict, **change) -> dict:
@@ -154,23 +178,17 @@ def _find_schedule(gw: Gateway, item: dict) -> int | None:
     return None
 
 
-def send(gw: Gateway, email: str, d: date, workout: dict) -> dict:
-    """Tworzy trening i wpisuje go do kalendarza. Zwykle 2 zapytania."""
-    item, k = current(email), key(d, workout)
-    if item and item["key"] != k:
-        raise ValueError("W kalendarzu Garmin jest już trening z aplikacji. Najpierw go usuń.")
-    if item and item["status"] == "scheduled":
-        return item
+def _create(gw: Gateway, email: str, d: date, workout: dict, item: dict | None) -> None:
+    """Tworzy trening i wpisuje go do kalendarza (2 zapytania) albo kończy przerwaną wysyłkę."""
     if item and item["status"] == "pending" and (found := _find_lost(gw, item)):
         item = _save(email, item, workout_id=found, status="created")
     if not item or item["status"] == "pending":
         # Zapis przed wysłaniem: gdy odpowiedź nie dojdzie, wiemy, czego szukać.
-        item = _save(email, {"date": d.isoformat(), "key": k, "name": workout["workoutName"],
-                             "text": workout["description"], "hr_top": hr_top(workout), "workout_id": None,
-                             "schedule_id": None, "status": "pending"})
+        item = _save(email, {"date": d.isoformat(), "name": workout["workoutName"], "text": workout["description"],
+                             "hr_top": hr_top(workout), "workout_id": None, "schedule_id": None, "status": "pending"})
         try:
             res = _write(gw, "upload_workout", workout)
-        except (Rejected, GarminConnectNotFoundError, *FATAL):
+        except (Rejected, GarminConnectNotFoundError, *FATAL, BudgetExceeded):
             store.delete_training(TABLE, email, item["date"])
             raise
         new_id = _id(res, "workoutId") or _find_lost(gw, item)
@@ -183,14 +201,23 @@ def send(gw: Gateway, email: str, d: date, workout: dict) -> dict:
         item = _save(email, item, tried=True)
         res = _write(gw, "schedule_workout", item["workout_id"], item["date"])
         schedule_id = _id(res, *SCHEDULE_IDS) or _find_schedule(gw, item)
-    return _save(email, item, schedule_id=schedule_id, status="scheduled")
+    _save(email, item, schedule_id=schedule_id, status="scheduled")
 
 
-def remove(gw: Gateway, email: str) -> None:
-    """Usuwa z Garmina trening utworzony przez aplikację. Skasowany ręcznie = usunięty."""
-    item = current(email)
-    if not item:
-        return
+def _update(gw: Gateway, email: str, item: dict, workout: dict) -> bool:
+    """Nowa treść w miejscu starej, wpis w kalendarzu zostaje. False = trzeba utworzyć od nowa."""
+    item = _save(email, item, text="")             # do potwierdzenia nie wiemy, która wersja jest w Garminie
+    try:
+        _write(gw, "update_workout", item["workout_id"], workout)
+    except (Rejected, GarminConnectNotFoundError) as e:
+        log.warning("Aktualizacja w miejscu nieudana (%s), wymieniam trening", e)
+        return False
+    _save(email, item, name=workout["workoutName"], text=workout["description"], hr_top=hr_top(workout))
+    return True
+
+
+def _remove(gw: Gateway, email: str, item: dict) -> None:
+    """Usuwa trening utworzony przez aplikację. Skasowany ręcznie = usunięty."""
     if not item["workout_id"]:
         item = _save(email, item, workout_id=_find_lost(gw, item))
     if item["workout_id"]:
@@ -207,3 +234,26 @@ def remove(gw: Gateway, email: str) -> None:
         except GarminConnectNotFoundError:
             pass
     store.delete_training(TABLE, email, item["date"])
+
+
+def sync_week(gw: Gateway, email: str, wanted: dict[date, dict], today: date, done: set[date]) -> None:
+    """Doprowadza kalendarz do zgodności z planem. Po błędzie można bezpiecznie powtórzyć."""
+    have = items(email)
+    todo = changes(have, wanted, today, done)
+    for d in todo["remove"]:                        # najpierw to, czego zegarek nie powinien już proponować
+        _remove(gw, email, have[d])
+    for d in todo["send"]:
+        item, workout = have.get(d), wanted[d]
+        if item and item["status"] == "scheduled" and _update(gw, email, item, workout):
+            continue
+        if item and (item["status"] == "scheduled" or outdated(item, workout)):
+            _remove(gw, email, items(email)[d])
+            item = None
+        _create(gw, email, d, workout, item)
+    for d in todo["tidy"]:
+        _remove(gw, email, have[d])
+
+
+def remove_all(gw: Gateway, email: str) -> None:
+    for item in items(email).values():
+        _remove(gw, email, item)

@@ -291,8 +291,9 @@ Treningi biegowe z planu trafiają do biblioteki treningów i kalendarza w Garmi
 z telefonem do kalendarza w zegarku. Według instrukcji Instincta trening z danego dnia można stamtąd uruchomić.
 
 **Na ekranie**
-- „Wyślij tydzień do kalendarza Garmin”: wszystkie pozostałe biegi tygodnia jednym kliknięciem.
-- Gdy plan się zmieni (przełożenie, nowy grafik, „ułóż od nowa”), pojawia się „Plan zmieniony: zaktualizuj kalendarz”.
+- „Wyślij tydzień do kalendarza Garmin”: wszystkie biegi od dziś do niedzieli jednym kliknięciem. Nowy tydzień wysyła się
+  od poniedziałku, bo wtedy powstaje jego plan.
+- Gdy plan się zmieni (przełożenie, nowy grafik, „ułóż od nowa”), pojawia się „Zaktualizuj kalendarz Garmin” z listą zmian.
   Nic nie wysyła się samo.
 - Gdy dzisiejszy trening jest złagodzony, karta proponuje wysłać wersję złagodzoną. Inaczej zegarek pokazałby pełną.
 - „Usuń z kalendarza Garmin” zabiera tylko treningi wysłane przez aplikację. W pauzie i po zgłoszeniu objawów
@@ -312,7 +313,7 @@ z telefonem do kalendarza w zegarku. Według instrukcji Instincta trening z dane
 |---|---|
 | Nowy trening | `upload_workout` + `schedule_workout` = 2 (tydzień z 3 biegami: 6) |
 | Inna treść, ten sam dzień | `update_workout` = 1, wpis w kalendarzu zostaje |
-| Inny dzień | `unschedule_workout` + `schedule_workout` = 2 |
+| Inny dzień | usunięcie i nowy trening = 4 |
 | Usunięty | `unschedule_workout` + `delete_workout` = 2 |
 | Bez zmian | 0 |
 
@@ -320,18 +321,20 @@ z telefonem do kalendarza w zegarku. Według instrukcji Instincta trening z dane
 - Tabela `garmin_workouts` (email, data, id treningu, id wpisu, skrót treści). Zmieniamy i kasujemy **wyłącznie** zapisane tam id.
 - Id zapisujemy zaraz po każdym zapytaniu, więc przerwana wysyłka dokończy się bez duplikatów. Gdy nie wiadomo, czy zapis
   doszedł (brak odpowiedzi), przed ponowieniem czytamy kalendarz (`get_scheduled_workouts_by_period`, 1 zapytanie).
-- Trening skasowany ręcznie w Connect uznajemy za usunięty, bez błędu. Wykonanych nie ruszamy.
+- Trening skasowany ręcznie w Connect uznajemy za usunięty, bez błędu. Nieodbyty trening z minionego dnia znika przy
+  następnej wysyłce, a wykonany po 7 dniach (sam zapisany bieg to osobna aktywność, zostaje zawsze).
+- Gdy Garmin odrzuci zmianę w miejscu, trening jest usuwany i tworzony od nowa.
 - Przy zapisie biblioteka zgłasza 429 jako zwykły błąd połączenia, dlatego kody HTTP rozpoznaje `Gateway`.
 - Różnicę między planem a kalendarzem liczy czysta funkcja, testowana bez sieci.
 - `push_workout_to_device` pomijamy: kalendarz wystarcza, a to dodatkowe zapytania.
 
 **Najpierw próba na prawdziwym koncie** (kod gotowy 28.12.2026, `training/garmin_calendar.py`): jeden trening wysłany,
-obejrzany na zegarku i usunięty. Na raz może być wysłany tylko jeden; cały tydzień i aktualizacja w miejscu po próbie.
+obejrzany na zegarku i usunięty. Od 29.12.2026 wysyła się cały tydzień.
 Do logu serwera trafiają nazwy pól odpowiedzi Garmina, bez wartości.
 
 **Wynik próby (29.12.2026):** udana. Trening pojawił się na zegarku z trzema krokami i zastąpił „Sugestię na dziś”.
 Alarmy tętna pomagają nie przesadzić, więc zostają. Wysłanie i usunięcie przeszły bez błędów, a odpowiedzi zawierają
-`workoutId` i `workoutScheduleId`. Niesprawdzone: czy usunięty trening znika też z zegarka.
+`workoutId` i `workoutScheduleId`. Usuwanie działa. Niesprawdzone na prawdziwym koncie: `update_workout`.
 
 ### Czego świadomie nie bierzemy
 

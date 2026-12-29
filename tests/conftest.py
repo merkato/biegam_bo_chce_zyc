@@ -254,6 +254,14 @@ class FakeGarmin:
             return self.acc.workouts[i]
         return self._write("upload_workout", change, json.dumps(workout))
 
+    def update_workout(self, i, workout):
+        def change():
+            if i not in self.acc.workouts:
+                raise garminconnect.GarminConnectNotFoundError("API Error 404")
+            self.acc.workouts[i] = {**workout, "workoutId": i}
+            return self.acc.workouts[i]
+        return self._write("update_workout", change, i, json.dumps(workout))
+
     def schedule_workout(self, workout_id, day):
         def change():
             i = max(self.acc.schedule, default=0) + 1000

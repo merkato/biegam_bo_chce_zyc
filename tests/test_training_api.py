@@ -219,7 +219,7 @@ def test_race_goal_road_and_race_day(tab):
     assert st["card"]["status"] == "race" and "2:15:23" in st["card"]["why"] and st["card"]["session"] is None
     row = next(d for d in st["week"]["days"] if d["date"] == str(TODAY))
     assert row["race"] == "Bieg testowy" and row["session"] is None
-    assert st["garmin"]["next"] is None or st["garmin"]["next"]["date"] > str(TODAY)
+    assert all(r["date"] > str(TODAY) for r in st["garmin"]["runs"])
     assert tab("day", {"feeling": "bad", "minutes": None})["card"]["warnings"]
     assert tab("prefs", prefs(mode="base", race=race(-5)))["race"] is None                # po starcie karta znika
     for bad in ({"pace_s": 60}, {"distance_km": 42.2}, {"name": ""}):

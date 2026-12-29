@@ -496,7 +496,7 @@ def training_state(authorization: str = Header(None)):
 
 
 class CalendarSendIn(_Body):
-    key: str = Field(max_length=32)      # skrót treningu widocznego na karcie
+    key: str = Field(max_length=32)      # skrót tygodnia widocznego na karcie
 
 
 def _calendar(email: str, work) -> dict:
@@ -508,6 +508,8 @@ def _calendar(email: str, work) -> dict:
             work(gw)
         except ValueError as e:
             raise HTTPException(422, str(e))
+        except gs.BudgetExceeded:
+            raise HTTPException(502, "Za dużo zmian naraz. Część jest zapisana, kliknij jeszcze raz, żeby dokończyć.")
         except garmin_calendar.Rejected as e:
             raise HTTPException(502, f"Garmin odrzucił zapis ({e}). Na karcie widać, co zostało w Garminie.")
         except GarminConnectConnectionError:
@@ -522,19 +524,20 @@ def _calendar(email: str, work) -> dict:
 
 @app.post("/api/training/calendar/send")
 def training_calendar_send(body: CalendarSendIn, authorization: str = Header(None)):
-    """Tworzy w Garmin Connect trening widoczny na karcie i wpisuje go do kalendarza."""
+    """Doprowadza kalendarz Garmin Connect do zgodności z biegami widocznymi na karcie."""
     email = _user(authorization)
-    day, workout = _nutrition(training.workout_to_send, email, date.today(), body.key)
-    return _calendar(email, lambda gw: garmin_calendar.send(gw, email, day, workout))
+    today = date.today()
+    wanted, done = _nutrition(training.week_to_send, email, today, body.key)
+    return _calendar(email, lambda gw: garmin_calendar.sync_week(gw, email, wanted, today, done))
 
 
 @app.post("/api/training/calendar/remove")
 def training_calendar_remove(authorization: str = Header(None)):
-    """Usuwa z Garmin Connect wyłącznie trening utworzony przez aplikację."""
+    """Usuwa z Garmin Connect wyłącznie treningi utworzone przez aplikację."""
     email = _user(authorization)
-    if not garmin_calendar.current(email):
+    if not garmin_calendar.items(email):
         return training.state(email, date.today())
-    return _calendar(email, lambda gw: garmin_calendar.remove(gw, email))
+    return _calendar(email, lambda gw: garmin_calendar.remove_all(gw, email))
 
 
 @app.post("/api/training/settings")

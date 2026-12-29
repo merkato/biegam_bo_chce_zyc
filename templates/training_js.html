@@ -29,7 +29,7 @@ function trainingMixin() {
             });
         },
 
-        // --- kalendarz Garmin (próba z jednym treningiem) ---
+        // --- kalendarz Garmin (biegi od dziś do niedzieli) ---
         tCalendar(path, body, msg) {
             return this.tRun(async () => {
                 try { this.tApply(await this.nApi('/api/training/calendar/' + path, body)); this.tMsg = msg; }
@@ -39,20 +39,34 @@ function trainingMixin() {
                 }
             });
         },
-        tSend(again) {
-            const g = this.tState.garmin, n = again ? g.sent : g.next;
-            if (!confirm(`Zapisać w Twoim Garmin Connect trening „${n.name}” na ${this.fmtDay(n.date)}?`)) return;
-            return this.tCalendar('send', { key: n.key }, 'Trening jest w kalendarzu Garmin Connect. Zsynchronizuj zegarek z telefonem.');
+        tList(rows) { return rows.map(r => `${this.fmtDay(r.date)} – ${r.name}`).join('\n'); },
+        tInGarmin() { return this.tState.garmin.runs.filter(r => r.state === 'ok' || r.state === 'changed'); },
+        tCalendarText() {
+            const g = this.tState.garmin;
+            return g.runs.length && !g.changes ? '✓ W kalendarzu Garmin: ' + g.runs.map(r => `${r.name}, ${this.fmtDay(r.date)}`).join(' · ') + '.' : '';
+        },
+        tCalendarWarn() {
+            const g = this.tState.garmin;
+            if (g.runs.some(r => r.state === 'unfinished')) return 'Wysyłanie do Garmina nie dokończyło się. Kliknij jeszcze raz: aplikacja sprawdzi, co doszło.';
+            if (!g.changes || !(this.tInGarmin().length || g.remove.length)) return '';
+            return g.runs.length ? 'Kalendarz Garmin różni się od planu. Zaktualizuj go, żeby zegarek nie pokazywał starego treningu.'
+                                 : 'W kalendarzu Garmin jest trening, którego nie ma już w planie. Usuń go, żeby zegarek go nie proponował.';
+        },
+        tSendLabel() {
+            const g = this.tState.garmin;
+            if (g.runs.some(r => r.state === 'unfinished')) return '⌚ Dokończ wysyłanie';
+            return this.tInGarmin().length || g.remove.length ? '⌚ Zaktualizuj kalendarz Garmin' : `⌚ Wyślij tydzień do kalendarza Garmin (${g.runs.length})`;
+        },
+        tSend() {
+            const g = this.tState.garmin, send = g.runs.filter(r => r.state !== 'ok');
+            const text = (send.length ? 'Zapisać w Twoim Garmin Connect:\n' + this.tList(send) : '')
+                + (g.remove.length ? (send.length ? '\n\n' : '') + 'Usunąć stare:\n' + this.tList(g.remove) : '');
+            if (!confirm(text + '\n\nTreningi dodane przez Ciebie zostaną bez zmian.')) return;
+            return this.tCalendar('send', { key: g.key }, 'Kalendarz Garmin Connect zgadza się z planem. Zsynchronizuj zegarek z telefonem.');
         },
         tUnsend() {
-            const s = this.tState.garmin.sent;
-            if (!confirm(`Usunąć z Garmin Connect trening „${s.name}”? Inne treningi zostaną.`)) return;
-            return this.tCalendar('remove', {}, 'Trening usunięty z Garmin Connect. Zsynchronizuj zegarek z telefonem.');
-        },
-        tSentText() {
-            const s = this.tState.garmin.sent, where = `„${s.name}”`;
-            return { scheduled: `W kalendarzu Garmin: ${where}.`, created: `${where} jest w Garmin Connect, ale nie w kalendarzu.`,
-                     pending: `Nie wiadomo, czy ${where} dotarł do Garmina.` }[s.status];
+            if (!confirm('Usunąć z Garmin Connect treningi wysłane przez aplikację? Twoje własne treningi i wykonane biegi zostaną.')) return;
+            return this.tCalendar('remove', {}, 'Treningi z aplikacji usunięte z Garmin Connect. Zsynchronizuj zegarek z telefonem.');
         },
 
         async tRun(fn) {
@@ -114,6 +128,7 @@ function trainingMixin() {
         },
         tRatio() {
             const l = this.tState.week.load;
+            if (l.ratio === null) return '';
             const note = l.ratio > l.high ? 'za wysoki, plan nie rośnie' : l.ratio < l.low ? 'poniżej celu' : 'w celu';
             const n = x => x.toLocaleString('pl', { minimumFractionDigits: 1, maximumFractionDigits: 2 });
             return `Stosunek obciążeń (7 dni do średniej z 28): ${n(l.ratio)} – ${note} (${n(l.low)}–${n(l.high)}).`;
