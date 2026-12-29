@@ -4,6 +4,7 @@ from datetime import timedelta
 
 import pytest
 
+import fitness
 import metrics
 import store
 from conftest import EMAIL, TODAY, FakeGarmin
@@ -168,3 +169,28 @@ def test_hr_seconds_from_details():
          "activityDetailMetrics": [{"metrics": [t, 120 if t < 60 else 150]} for t in range(0, 100, 5)]}
     assert metrics.hr_seconds(d) == {"120": 60, "150": 36}
     assert metrics.hr_seconds({}) is None and metrics.derive_run({})["hr_secs"] is None
+
+
+def test_load_ratio_uses_garmin_load():
+    acts = lambda *xs: [{"startTimeLocal": f"{TODAY - timedelta(days=ago)} 07:00:00", "activityType": {"typeKey": kind},
+                         "duration": 2400, "activityTrainingLoad": load} for ago, load, kind in xs]
+    ratio = lambda *xs: fitness.load_ratio(acts(*xs), TODAY)
+    weekly = [(d, 100, "running") for d in (1, 8, 15, 22)]
+    assert ratio(*weekly) == 1.0
+    assert ratio(*weekly, (0, 100, "running")) == round(200 / 125, 2)      # po dzisiejszym biegu liczy się dziś
+    assert ratio(*weekly, (0, 20, "walking")) == 1.0                       # sam spacer nie zamyka dnia
+    assert ratio(*weekly, (28, 100, "running")) == round(100 / 125, 2)     # do wczoraj: dzień 28 jeszcze w oknie
+    assert ratio(*weekly, (29, 900, "running")) == 1.0
+    assert ratio(*weekly, (3, None, "strength_training")) == 1.0
+    assert ratio(*weekly, (3, None, "running")) is None                    # brak obciążenia biegu: nie zgadujemy
+    assert ratio() is None and ratio((1, 100, "running")) is None          # nie ma z czym porównać
+
+
+def test_state_shows_load_ratio(tab):
+    tab("prefs", prefs()); st = tab("week", {"monday": str(MON), "week": FREE})
+    assert st["week"]["load"] == {"ratio": None, "low": 1.0, "high": 1.3}
+    acts = [{"activityId": i, "activityType": {"typeKey": "running"}, "startTimeLocal": f"{TODAY - timedelta(days=d)} 07:00:00",
+             "duration": 1800, "movingDuration": 1800, "averageHR": 110, "maxHR": 120, "averageSpeed": 2.0,
+             "activityTrainingLoad": 80} for i, d in enumerate((1, 8, 15, 22), 1)]
+    store.save_activities(EMAIL, acts)
+    assert tab("state")["week"]["load"]["ratio"] == 1.0

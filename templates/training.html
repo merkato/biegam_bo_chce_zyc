@@ -80,6 +80,7 @@
         <div class="n-head"><h2 class="n-h">Ten tydzień</h2>
             <div class="n-actions"><a href="#" @click.prevent="tReplan()">Ułóż od nowa</a></div></div>
         <p class="t-note" x-text="tState.week.why + '.'"></p>
+        <p class="t-note" x-show="tState.week.load.ratio !== null" x-text="tRatio()"></p>
         <div class="n-scroll"><table class="n-days-tbl">
             <template x-for="d in tState.week.days" :key="d.date">
                 <tr :class="{today: d.date === tState.today}">

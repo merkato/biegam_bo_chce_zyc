@@ -40,6 +40,9 @@ class Base(_Model):
     min_runs_28d: int
     min_week_runs: int
     growth: float = Field(ge=1, le=1.1)
+    growth_catch_up: float = Field(ge=1, le=1.15)
+    ratio_low: float
+    ratio_high: float
     light_every: int
     light_factor: float
     max_ramp: float

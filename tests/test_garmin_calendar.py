@@ -26,7 +26,7 @@ def test_easy_run_has_walk_run_walk_and_heart_rate_ceiling():
     w = G.build(TODAY, s, 141, 141, 50, 180)
     got = steps(s)
     assert [x["stepType"]["stepTypeKey"] for x in got] == ["warmup", "interval", "cooldown"]
-    assert [x["endConditionValue"] for x in got] == [300, 29 * 60, 180]
+    assert [x["endConditionValue"] for x in got] == [180, 31 * 60, 180]
     assert got[1]["targetType"]["workoutTargetTypeKey"] == "heart.rate.zone"
     assert (got[1]["targetValueOne"], got[1]["targetValueTwo"]) == (102, 141)
     assert got[0]["targetType"]["workoutTargetTypeKey"] == "no.target"

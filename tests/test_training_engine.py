@@ -40,7 +40,7 @@ def random_ctx(r: random.Random) -> E.Context:
         if mode != "return" or r.random() < .5 else {}
     prefs = Prefs(mode=mode, max_sessions=r.choice([3, 4]), prefer=r.choice(["morning", "evening"]),
                   **(HOURS if r.random() < .8 else {}))
-    return ctx(mode, shifts, logs, r.randint(0, 7), prefs, ramp=r.choice([None, 2, 9]), yellow=r.choice([0, 0, 1]),
+    return ctx(mode, shifts, logs, r.randint(0, 7), prefs, ramp=r.choice([None, 2, 9]), ratio=r.choice([None, .8, 1.1, 1.5]), yellow=r.choice([0, 0, 1]),
                light=mode != "return" and r.random() < .3)
 
 
@@ -73,13 +73,14 @@ def test_week_rules_hold_for_random_schedules(seed):
             if (w := s["window"]) and w["minutes"]:
                 assert s["total"] <= w["minutes"]
                 if w["when"] == "morning":
-                    assert w["to"] == "07:15" and s["kind"] != "accent" and s["warmup"] == 10
+                    assert w["to"] == "07:15" and s["kind"] != "accent" and s["warmup"] == config().warmup_morning
                 else:
                     assert w["to"] == "21:30"
-        if c.mode != "return":                                  # tydzień najwyżej +10% średniej
+        if c.mode != "return":                                  # tydzień najwyżej +10% średniej (+15% przy małym obciążeniu)
+            top = 1.15 if c.ratio == .8 and not c.yellow else 1.1
             weeks = [sum(x.run for d, x in c.logs.items() if E.monday(d) == MON - timedelta(days=7 * i)) for i in (1, 2, 3)]
             weeks = [w for w in weeks if w]
-            assert sum(s["total"] for s in plan["sessions"].values()) <= 1.1 * sum(weeks) / len(weeks) + 1e-6
+            assert sum(s["total"] for s in plan["sessions"].values()) <= top * sum(weeks) / len(weeks) + 1e-6
 
 
 @pytest.mark.parametrize("seed", range(4))
@@ -212,6 +213,25 @@ def test_week_with_single_run_does_not_lower_target():
     assert 0.9 * 1.1 * (150 + 75) / 2 <= total(logs) <= 1.1 * (150 + 75) / 2
     single = dict([log(-3, 40), log(-10, 40)])                       # same pojedyncze biegi: liczymy z nich
     assert 0 < total(single) <= 44
+
+
+def test_load_ratio_steers_weekly_growth():
+    def week(logs=None, **kw):
+        plan = E.plan_week(MON, MON, ctx("base", logs=runs() if logs is None else logs, **kw))
+        return sum(s["total"] for s in plan["sessions"].values()), plan["why"]
+    usual, why = week()                                               # zwykle 40 + 40 + 60 = 140 min
+    assert usual == week(ratio=1.1)[0] == week(ratio=1.0)[0] == week(ratio=1.3)[0] and 150 <= usual <= 154
+    more, why = week(ratio=.84)
+    assert usual < more <= 161 and "0,84" in why
+    same, why = week(ratio=1.35)
+    assert same <= 140 and "1,35" in why
+    assert week(ratio=.84, yellow=1)[0] == usual                      # przy zmęczeniu bez przyspieszania
+    assert week(ratio=.84, ramp=9)[0] == same
+    assert week(ratio=.84, light=True)[0] < same
+    longest = max(s["total"] for s in E.plan_week(MON, MON, ctx("base", logs=runs(), ratio=.84))["sessions"].values())
+    assert longest <= 66                                              # najdłuższy bieg nadal najwyżej +10%
+    rested = {d: x for d, x in runs().items() if d < day(-7)}         # tydzień bez biegania to przerwa
+    assert week(rested, ratio=.1)[0] == week(rested)[0]
 
 
 def test_done_long_run_is_not_planned_twice():

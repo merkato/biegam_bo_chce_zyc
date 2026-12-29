@@ -10,7 +10,7 @@
 - obwód talii (IDF/WHO): M ≥94 / ≥102 cm, K ≥80 / ≥88 cm; talia/wzrost < 0.5.
 """
 import math
-from datetime import date
+from datetime import date, timedelta
 
 import numpy as np
 import pandas as pd
@@ -98,6 +98,17 @@ def slope_per_week(series: pd.Series, last_days: int = 28) -> float | None:
 
 
 # --- obciążenie -------------------------------------------------------------
+
+def load_ratio(loads: dict[date, float], end: date) -> float | None:
+    """Stosunek obciążeń: suma z 7 dni do średniego tygodnia z 28 dni (kończących się `end`).
+
+    Zbliżony do wskaźnika Garmina, ale bez jego wag. None = nie ma z czym porównać.
+    """
+    back = lambda i: loads.get(end - timedelta(days=i), 0.0)
+    if not any(back(i) for i in range(7, 28)):
+        return None
+    return round(sum(map(back, range(7))) / (sum(map(back, range(28))) / 4), 2)
+
 
 def training_load(daily_trimp: pd.Series) -> pd.DataFrame:
     """CTL/ATL (Banister, stałe 42/7 dni), TSB (forma na dziś = wczorajsze CTL - ATL), ramp."""

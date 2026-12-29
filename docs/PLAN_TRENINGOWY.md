@@ -46,11 +46,11 @@ i w tym projekcie nie jest potrzebny.
 
 ```
 DZIŚ · wtorek                                         dane z: dziś 6:40
-Marszobieg 24 min            tętno do 130, swobodna rozmowa
-  5 min marszu · 4 × (2 min biegu + 2 min marszu) · 3 min marszu
+Marszobieg 22 min            tętno do 130, swobodna rozmowa
+  3 min marszu · 4 × (2 min biegu + 2 min marszu) · 3 min marszu
 Najlepiej 17:00–18:00: 4°C, bez deszczu
 Dlaczego: trzeci krok powrotu, dwa poprzednie treningi bez zastrzeżeń
-Złagodzone: było 32 min (6 powtórzeń), skrócone, bo HRV poniżej Twojej normy
+Złagodzone: było 30 min (6 powtórzeń), skrócone, bo HRV poniżej Twojej normy
 [ Gorszy dzień: 20 min marszu ]   [ Jak się czujesz?  dobrze · tak sobie · źle ]
 ```
 
@@ -69,7 +69,7 @@ Tryb wybierasz ręcznie. Aplikacja może zaproponować zmianę, ale sama nigdy n
 
 ### Drabina powrotu
 
-| Krok | Część główna (plus 5 min marszu przed i 3 min po) |
+| Krok | Część główna (plus 3 min marszu przed i 3 min po) |
 |---|---|
 | 0 | marsz 25 min |
 | 1 | 6 × (1 min biegu + 3 min marszu) |
@@ -95,6 +95,13 @@ Tryb wybierasz ręcznie. Aplikacja może zaproponować zmianę, ale sama nigdy n
   Wykonany = co najmniej 2 dni z biegiem w ostatnich 6 tygodniach; tydzień z jednym biegiem to przerwa i zaniżałby średnią.
   To ostrożna konwencja, a nie próg z badań.
 - Przyrost CTL > 5/tydz. (próg z dashboardu): następny tydzień bez wzrostu.
+- **Stosunek obciążeń** (29.12.2026): obciążenie treningów z Garmina z 7 dni do średniego tygodnia z 28 dni. Cel to ok. 1,0–1,2:
+  - poniżej 1,0 tydzień może urosnąć o 15%, o ile nie ma żółtych sygnałów, a w poprzednim tygodniu były co najmniej 2 dni
+    z biegiem (inaczej mały stosunek oznacza przerwę, a nie rezerwę). Najdłuższy bieg nadal rośnie najwyżej o 10%;
+  - powyżej 1,3 tydzień nie rośnie. Lżejszy co 4. tydzień i próg CTL mają pierwszeństwo.
+  - Dokładamy minuty, nie tętno. Stałe 1,2–1,3 wymagałoby wzrostu o 15–20% co tydzień, dlatego to granica, a nie cel.
+  - Garmin liczy podobnie, ale z wagami, więc zegarek może pokazać trochę inną wartość. Przed dzisiejszym biegiem liczymy do
+    wczoraj. Gdy któryś trening nie ma obciążenia, stosunku nie ma i plan działa jak wcześniej.
 - Dryf ≥5%: tylko spokojne biegi. Brak wiarygodnego dryfu traktujemy tak samo.
 - Opuszczonego treningu nie odrabiamy. Można go przełożyć na wolny dzień, jeśli nie powstaną dwa treningi dzień po dniu.
 
@@ -159,7 +166,7 @@ pomóc oczyścić głowę. Ogranicza **pora** (wolne dopiero po 19:00), a po noc
 
 - Gdy pasują dwa wiersze (np. zejście z nocnej i kolejna nocna), obowiązuje ostrzejszy.
 - **Rano przed zmianą** (8 h i 12 h): okno od najwcześniejszej godziny startu do wyjścia z domu minus 30 min na prysznic
-  i przygotowanie. Tylko spokojnie, na początek 10 min marszu zamiast 5. Długość ogranicza okno.
+  i przygotowanie. Tylko spokojnie, na początek 5 min marszu zamiast 3. Długość ogranicza okno.
 - **Rano czy wieczorem:** wygrywa pora z lepszą pogodą; przy podobnej ta, którą wolisz (ustawienie). Poranka nie
   proponujemy po zmianie nocnej, po treningu poprzedniego wieczoru ani gdy między snem a pobudką byłoby mniej niż 6,5 h.
 - **Karta „Jutro”:** od popołudnia pokazuje trening na następny ranek, żeby dało się przygotować. O świcie nocne HRV
@@ -263,7 +270,9 @@ z telefonem do kalendarza w zegarku. Według instrukcji Instincta trening z dane
   karta podpowiada to sama, bo inaczej zegarek dalej proponowałby bieg.
 
 **Trening**
-- Rozgrzewka marszem, bieg, marsz na koniec; marszobieg jako powtórzenia. Kroki na czas, bez tempa.
+- Rozgrzewka marszem jest krótka (3 min, rano 5). Po 5 min marszu zegarek pokazał pierwsze przygotowanie wydolnościowe
+  dopiero po ok. 8 min, a w biegach bez marszu pokazuje je po 6 min. Jeden pomiar, do sprawdzenia przy kolejnych biegach.
+- Marsz na początek, bieg, marsz na koniec; marszobieg jako powtórzenia. Kroki na czas, bez tempa.
 - Bieg z zakresem tętna: góra to granica z karty. Dół ustawiamy nisko, żeby zegarek nie poganiał.
 - Nazwa zaczyna się od „Biegam:”, żeby w Connect było widać, skąd pochodzi. Pora, miejsce i pogoda nie są wysyłane.
 - Marsz i wędrówka zostają w aplikacji: Garmin nie ma dla nich typu treningu.
@@ -289,9 +298,11 @@ z telefonem do kalendarza w zegarku. Według instrukcji Instincta trening z dane
 
 **Najpierw próba na prawdziwym koncie** (kod gotowy 28.12.2026, `training/garmin_calendar.py`): jeden trening wysłany,
 obejrzany na zegarku i usunięty. Na raz może być wysłany tylko jeden; cały tydzień i aktualizacja w miejscu po próbie.
-Do logu serwera trafiają nazwy pól odpowiedzi Garmina, bez wartości. Nieznane są:
-format odpowiedzi (skąd wziąć id wpisu), działanie kroków z zakresem tętna na tym modelu, to, czy usunięty trening znika
-z zegarka, oraz zachowanie „Sugestii na dziś” obok treningu z kalendarza (w razie potrzeby wyłącza się je na zegarku).
+Do logu serwera trafiają nazwy pól odpowiedzi Garmina, bez wartości.
+
+**Wynik próby (29.12.2026):** udana. Trening pojawił się na zegarku z trzema krokami i zastąpił „Sugestię na dziś”.
+Alarmy tętna pomagają nie przesadzić, więc zostają. Wysłanie i usunięcie przeszły bez błędów, a odpowiedzi zawierają
+`workoutId` i `workoutScheduleId`. Niesprawdzone: czy usunięty trening znika też z zegarka.
 
 ### Czego świadomie nie bierzemy
 

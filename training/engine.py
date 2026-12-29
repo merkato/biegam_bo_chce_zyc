@@ -293,6 +293,7 @@ class Context:
     ladder: dict
     trained: set[date] = field(default_factory=set)       # dni z treningiem (wykonanym) przed `start`
     ramp: float | None = None
+    ratio: float | None = None                  # stosunek obciążeń (metrics.load_ratio)
     yellow: int = 0                             # liczba żółtych sygnałów przy układaniu
     light: bool = False                         # lżejszy tydzień (co 4.)
 
@@ -310,10 +311,19 @@ def _templates(ctx: Context, mon: date) -> tuple[list[dict], str]:
     weeks = [sum(w) for w in by_week if len(w) >= b.min_week_runs] or [sum(w) for w in by_week if w]
     avg = mean(weeks[:3]) if weeks else 0
     longest = max((x.longest_run for d, x in ctx.logs.items() if 0 < (mon - d).days <= 30), default=0)
-    fast = ctx.ramp is not None and ctx.ramp > b.max_ramp
-    factor = b.light_factor if ctx.light else 1.0 if fast else b.growth
-    why = "lżejszy tydzień, co czwarty" if ctx.light else \
-          "bez zwiększania: obciążenie rośnie za szybko" if fast else "najwyżej 10% więcej niż średnio ostatnio"
+    # Mały stosunek po tygodniu bez biegania to przerwa, a nie rezerwa: wtedy bez przyspieszania.
+    catch_up = ctx.ratio is not None and ctx.ratio < b.ratio_low and not ctx.yellow and len(by_week[0]) >= b.min_week_runs
+    ratio = "" if ctx.ratio is None else f"{ctx.ratio:.2f}".replace(".", ",")
+    if ctx.light:
+        factor, why = b.light_factor, "lżejszy tydzień, co czwarty"
+    elif ctx.ramp is not None and ctx.ramp > b.max_ramp:
+        factor, why = 1.0, "bez zwiększania: obciążenie rośnie za szybko"
+    elif ctx.ratio is not None and ctx.ratio > b.ratio_high:
+        factor, why = 1.0, f"bez zwiększania: stosunek obciążeń {ratio}"
+    elif catch_up:
+        factor, why = b.growth_catch_up, f"do 15% więcej niż średnio ostatnio, bo stosunek obciążeń to {ratio}"
+    else:
+        factor, why = b.growth, "najwyżej 10% więcej niż średnio ostatnio"
     target = int(avg * factor)
     long = int(min(longest * (1.0 if factor < b.growth else b.growth), b.long_max))
     n = 3

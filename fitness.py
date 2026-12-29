@@ -70,6 +70,23 @@ def compute(email: str, start: date, end: date, limits: dict, waist_cm: float | 
         return analysis.no_training(str(e), **common)
 
 
+def load_ratio(acts: list[dict], today: date) -> float | None:
+    """`metrics.load_ratio` z obciążeń Garmina. Przed dzisiejszym biegiem liczymy do wczoraj, żeby
+    niedokończony dzień nie zaniżał wyniku. None także wtedy, gdy któryś trening nie ma obciążenia."""
+    loads, end = {}, today - timedelta(days=1)
+    for a in acts:
+        d, kind = date.fromisoformat(str(a["startTimeLocal"])[:10]), (a.get("activityType") or {}).get("typeKey")
+        if not 0 <= (today - d).days <= 28:
+            continue
+        load = a.get("activityTrainingLoad")
+        if load is None and kind in analysis.LOAD_TYPES and (a.get("duration") or 0) >= 600:
+            return None
+        loads[d] = loads.get(d, 0.0) + (load or 0.0)
+        if d == today and kind in analysis.RUN_TYPES:
+            end = today
+    return metrics.load_ratio(loads, end)
+
+
 def fitness_state(email: str, today: date, limits: dict) -> dict:
     """Forma i sygnały na dziś. `last` = daty ostatnich prawdziwych pomiarów: serie HRV
     są wypełniane w przód, więc same nie pokazują, że dane są stare."""
@@ -83,6 +100,7 @@ def fitness_state(email: str, today: date, limits: dict) -> dict:
         "today": today.isoformat(),
         "no_training": r["no_training"],
         "kpi": r["kpi"],
+        "load_ratio": load_ratio(acts, today),
         "hr_rest": r["debug"]["hr_rest"], "hr_max": r["debug"]["hr_max"],
         "hrv": {k: r[k][i] for k in ("hrv_7d", "hrv_lower", "hrv_upper")},
         "last": {"activity": max((str(a["startTimeLocal"])[:10] for a in acts), default=None),

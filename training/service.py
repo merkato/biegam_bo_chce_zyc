@@ -178,6 +178,7 @@ class _Data:
         light = all(p and p["mode"] in ("base", "build") and not p["light"] for p in before)
         return engine.Context(mode=self.mode, prefs=self.prefs, shifts=self.shifts, logs=self.logs, ladder=self.ladder(),
                               trained=self.trained() | set(extra), ramp=self.fit["kpi"].get("ramp"),
+                              ratio=self.fit["load_ratio"],
                               yellow=len(self.yellow), light=light and self.mode in ("base", "build"))
 
 
@@ -467,7 +468,8 @@ def state(email: str, today: date) -> dict:
         "ladder": {**ladder, "steps": len(config().ladder)} if data.mode == "return" else None,
         "answers": data.days.get(today.isoformat()) or {"feeling": None, "minutes": None},
         "card": card, "garmin": _garmin_view(data, plan), "tomorrow": _tomorrow(data, plan),
-        "week": {"monday": key, "why": plan["why"] if plan else None, "days": _week_view(data, plan)},
+        "week": {"monday": key, "why": plan["why"] if plan else None, "days": _week_view(data, plan),
+                 "load": {"ratio": data.fit["load_ratio"], "low": config().base.ratio_low, "high": config().base.ratio_high}},
         "schedule": [{"monday": m.isoformat(), "week": data.weeks.get(m.isoformat())} for m in mondays],
         "weather": _forecast_status(data, today),
         "previous": data.weeks.get((data.mon - timedelta(days=7)).isoformat()),
