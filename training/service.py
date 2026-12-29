@@ -10,6 +10,7 @@ from datetime import date, datetime, timedelta
 
 import analysis
 import fitness
+import metrics
 import store
 
 from . import engine, garmin_calendar, weather
@@ -73,7 +74,7 @@ def load_prefs(email: str) -> Prefs:
 
 def save_prefs(email: str, today: date, prefs: Prefs) -> None:
     old = load_prefs(email)
-    store.set_meta(email, PREFS_META, prefs.model_dump())
+    store.set_meta(email, PREFS_META, prefs.model_dump(mode="json"))
     if prefs != old and prefs.mode != "pause":
         replan(email, today, strict=False)
 
@@ -179,7 +180,9 @@ class _Data:
         return engine.Context(mode=self.mode, prefs=self.prefs, shifts=self.shifts, logs=self.logs, ladder=self.ladder(),
                               trained=self.trained() | set(extra), ramp=self.fit["kpi"].get("ramp"),
                               ratio=self.fit["load_ratio"],
-                              yellow=len(self.yellow), light=light and self.mode in ("base", "build"))
+                              yellow=len(self.yellow), light=light and self.mode in ("base", "build"),
+                              light_weeks={date.fromisoformat(m) for m, p in self.plans.items() if p["light"]},
+                              hard_ok=self.limits["hr_cap"] is None or self.prefs.accent_ok)
 
 
 def _build(data: _Data) -> dict:
@@ -211,7 +214,7 @@ def replan(email: str, today: date, strict: bool = True) -> None:
 def save_day(email: str, today: date, feeling: str | None, minutes: int | None) -> None:
     store.save_training("training_days", email, today.isoformat(), {"feeling": feeling, "minutes": minutes})
     if feeling == "alarm":                      # wyjście z pauzy tylko ręcznie, w ustawieniach
-        store.set_meta(email, PREFS_META, load_prefs(email).model_copy(update={"mode": "pause"}).model_dump())
+        store.set_meta(email, PREFS_META, load_prefs(email).model_copy(update={"mode": "pause"}).model_dump(mode="json"))
 
 
 def move(email: str, today: date, to: date) -> None:
@@ -313,6 +316,15 @@ def _today(data: _Data, plan: dict | None) -> dict:
         status = "alarm" if data.feeling == "alarm" else "pause"
         return {"status": status, "session": None, "planned": None, "eased": [], "why": "", "warnings": [],
                 "short": None, "move_to": [], "indoor": False, "move_weather": {}}
+    if data.prefs.race and data.prefs.race.date == d:
+        race = data.prefs.race
+        warnings = ["Sygnały zmęczenia: " + ", ".join(data.yellow) + ". Pobiegnij bez walki o czas albo odpuść."] if data.yellow else []
+        if data.feeling == "bad":
+            warnings = ["Przy gorszym samopoczuciu, gorączce albo infekcji nie startuj. Będą następne biegi."]
+        return {"status": "race", "session": None, "planned": None, "eased": [], "warnings": warnings, "short": None,
+                "why": f"{race.name}. Cel: {metrics.fmt_time(race.distance_km * race.pace_s / 60)}, tempo {engine.pace_text(race.pace_s)}/km. "
+                       "Pierwsze 3 km odrobinę wolniej, przyspieszać warto dopiero po połowie. Pij na każdym punkcie.",
+                "move_to": [], "indoor": False, "move_weather": {}}
     if plan is None:
         return {"status": "no_schedule", "session": None, "planned": None, "eased": [],
                 "why": "Wpisz grafik na ten tydzień, a ułożę plan.", "warnings": [], "short": None, "move_to": [],
@@ -372,6 +384,31 @@ def _today(data: _Data, plan: dict | None) -> dict:
             "move_weather": {x.isoformat(): _brief(p[0]) for x, s in options.items() if (p := _pick(_slots(data, x, s)))}}
 
 
+def _race_view(data: _Data, plan: dict | None) -> dict | None:
+    """Cel startowy: ile zostało, prognoza z obecnej formy i droga tydzień po tygodniu."""
+    race = data.prefs.race
+    if race is None or race.date < data.today:
+        return None
+    goal, vdot = race.distance_km * race.pace_s / 60, data.fit["kpi"].get("vdot")
+    predicted = metrics.race_time_from_vdot(vdot, race.distance_km * 1000) if vdot else None
+    weeks, active = [], data.mode in ("base", "build")
+    if plan and active:
+        log = [x for d, x in data.logs.items() if data.mon <= d <= data.today]
+        ahead = [s for d, s in plan["sessions"].items() if d > data.today.isoformat() or
+                 (d == data.today.isoformat() and data.today not in data.trained())]
+        longest = max((x.longest_run for d, x in data.logs.items() if (data.today - d).days <= 30), default=0)
+        weeks = engine.outlook(data.mon, race, sum(x.run for x in log) + sum(s["total"] for s in ahead),
+                               max([longest, *(s["total"] for s in ahead)]))
+        if weeks:                                  # słupek pokazuje najdłuższy bieg tego tygodnia, nie z 30 dni
+            weeks[0]["long"] = round(max([x.longest_run for x in log] + [s["total"] for s in ahead], default=0))
+    return {"name": race.name, "date": race.date.isoformat(), "days": (race.date - data.today).days,
+            "distance_km": race.distance_km, "pace": engine.pace_text(race.pace_s), "goal": metrics.fmt_time(goal),
+            "predicted": predicted and metrics.fmt_time(predicted),
+            "predicted_pace": predicted and engine.pace_text(predicted * 60 / race.distance_km),
+            "gap_pct": predicted and round(100 * (predicted / goal - 1), 1), "active": active,
+            "starts": (engine.monday(race.date) - timedelta(days=7 * config().race.weeks)).isoformat(), "weeks": weeks}
+
+
 def _brief(slot: dict) -> str:
     return f"{slot['text']}; {', '.join(slot['notes'])}" if slot["level"] == "out" else slot["text"]
 
@@ -405,6 +442,7 @@ def _week_view(data: _Data, plan: dict | None) -> list[dict]:
         status = engine.is_done(s, log) if s else ("extra" if d in trained else None)
         out.append({"date": d.isoformat(), "kind": engine.DAY_LABELS[engine.day_kind(d, data.shifts)] if d in data.shifts else None,
                     "session": _planned_view(data, d, s),
+                    "race": data.prefs.race.name if data.prefs.race and data.prefs.race.date == d else None,
                     "status": status or ("missed" if s and d < data.today else "planned" if s else None),
                     "minutes": round(log.total) if log else None})
     return out
@@ -463,11 +501,11 @@ def state(email: str, today: date) -> dict:
     card = _today(data, plan)
     return {
         "today": today.isoformat(), "settings": data.limits, "fitness": data.fit,
-        "prefs": data.prefs.model_dump(),
+        "prefs": data.prefs.model_dump(mode="json"),
         "mode": {"chosen": data.prefs.mode, "effective": data.mode, "note": data.mode_note, "suggest": suggest},
         "ladder": {**ladder, "steps": len(config().ladder)} if data.mode == "return" else None,
         "answers": data.days.get(today.isoformat()) or {"feeling": None, "minutes": None},
-        "card": card, "garmin": _garmin_view(data, plan), "tomorrow": _tomorrow(data, plan),
+        "card": card, "garmin": _garmin_view(data, plan), "race": _race_view(data, plan), "tomorrow": _tomorrow(data, plan),
         "week": {"monday": key, "why": plan["why"] if plan else None, "days": _week_view(data, plan),
                  "load": {"ratio": data.fit["load_ratio"], "low": config().base.ratio_low, "high": config().base.ratio_high}},
         "schedule": [{"monday": m.isoformat(), "week": data.weeks.get(m.isoformat())} for m in mondays],

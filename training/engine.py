@@ -9,12 +9,13 @@ from datetime import date, timedelta
 from itertools import combinations
 from statistics import mean
 
-from .schema import Block, Config, Prefs, config
+from .schema import Block, Config, Prefs, RaceGoal, config
 
 PLAN_VERSION = 1
-RUN_KINDS = frozenset({"runwalk", "easy", "long", "short", "accent"})
+RUN_KINDS = frozenset({"runwalk", "easy", "long", "short", "accent", "pace"})
+HARD = frozenset({"accent", "pace"})                  # z odcinkami szybszymi niż spokojny bieg
 NAMES = {"walk": "Marsz", "runwalk": "Marszobieg", "easy": "Spokojny bieg", "long": "Dłuższy spokojny bieg",
-         "short": "Krótki spokojny bieg", "accent": "Bieg z mocniejszym akcentem"}
+         "short": "Krótki spokojny bieg", "accent": "Bieg z mocniejszym akcentem", "pace": "Bieg z tempem startowym"}
 DAY_LABELS = {"free": "dzień wolny", "d8": "zmiana 8 h", "d12": "zmiana 12 h", "pre_night": "przed zmianą nocną",
               "post_night": "po zmianie nocnej", "after_nights": "pierwszy wolny dzień po serii nocnych"}
 _DAY_SCORE = {"free": 3, "after_nights": 2.5, "d8": 2, "d12": 1, "pre_night": 0.4}   # brak = nie planujemy
@@ -38,7 +39,7 @@ def session(kind: str, block: Block, step: int | None = None, warmup: int | None
 
 def _finish(s: dict) -> dict:
     s["total"] = s["warmup"] + s["walk"] + s["easy"] + s["reps"] * (s["run"] + s["rest"]) + s["cooldown"]
-    jog = s["rest"] if s["kind"] == "accent" else 0
+    jog = s["rest"] if s["kind"] in HARD else 0
     s["run_min"] = s["easy"] + s["reps"] * (s["run"] + jog)
     s["name"] = f"{NAMES[s['kind']]} {s['total']} min"
     return s
@@ -63,7 +64,7 @@ def walk(total: int) -> dict:
 
 def easier(s: dict) -> dict:
     """Akcent zamienia się w spokojny bieg o tym samym czasie; reszta bez zmian."""
-    return steady("easy", s["total"], s["warmup"]) if s["kind"] == "accent" else s
+    return steady("easy", s["total"], s["warmup"]) if s["kind"] in HARD else s
 
 
 def trim(s: dict, max_total: int) -> dict:
@@ -71,7 +72,7 @@ def trim(s: dict, max_total: int) -> dict:
     if s["total"] <= max_total:
         return s
     over = s["total"] - max_total
-    if s["kind"] == "accent" and s["easy"] - over >= 5:      # najpierw ubywa spokojnej części
+    if s["kind"] in HARD and s["easy"] - over >= 5:      # najpierw ubywa spokojnej części
         return _finish({**s, "easy": s["easy"] - over})
     s = dict(easier(s))
     if s["kind"] == "walk":
@@ -87,6 +88,10 @@ def trim(s: dict, max_total: int) -> dict:
     return _finish(s)
 
 
+def pace_text(sec: float) -> str:
+    return f"{round(sec) // 60}:{round(sec) % 60:02d}"
+
+
 def describe(s: dict) -> str:
     parts = [f"{s['warmup']} min marszu"] if s["warmup"] else []
     if s["walk"]:
@@ -94,7 +99,8 @@ def describe(s: dict) -> str:
     if s["easy"]:
         parts.append(f"{s['easy']} min spokojnego biegu")
     if s["reps"]:
-        on, off = ("żwawszego biegu", "truchtu") if s["kind"] == "accent" else ("biegu", "marszu")
+        on, off = ("żwawszego biegu", "truchtu") if s["kind"] == "accent" else \
+                  (f"w tempie {pace_text(s['pace'])}/km", "truchtu") if s["kind"] == "pace" else ("biegu", "marszu")
         parts.append(f"{s['reps']} × ({s['run']} min {on} + {s['rest']} min {off})")
     if s["cooldown"]:
         parts.append(f"{s['cooldown']} min marszu")
@@ -103,7 +109,7 @@ def describe(s: dict) -> str:
 
 def hr_ceiling(kind: str, cap: int | None, hr_rest: int, hr_max: int) -> int:
     h = config().hr
-    top = hr_rest + (h.accent_reserve if kind == "accent" else h.easy_reserve) * (hr_max - hr_rest)
+    top = hr_rest + (h.accent_reserve if kind in HARD else h.easy_reserve) * (hr_max - hr_rest)
     return int(min(top, cap - h.below_cap) if cap else top)
 
 
@@ -296,15 +302,68 @@ class Context:
     ratio: float | None = None                  # stosunek obciążeń (metrics.load_ratio)
     yellow: int = 0                             # liczba żółtych sygnałów przy układaniu
     light: bool = False                         # lżejszy tydzień (co 4.)
+    light_weeks: set[date] = field(default_factory=set)   # poniedziałki lżejszych tygodni z zapisanych planów
+    hard_ok: bool = False                       # brak limitu tętna albo zgoda na mocniejsze odcinki
 
 
-def _templates(ctx: Context, mon: date) -> tuple[list[dict], str]:
-    """Treningi na pełny tydzień od najważniejszego + powód."""
+def weeks_to_race(race: RaceGoal | None, mon: date) -> int | None:
+    """Ile tygodni do tygodnia zawodów (0 = to ten, -1 = pierwszy po). None = plan bez startu."""
+    if race is None:
+        return None
+    k = (monday(race.date) - mon).days // 7
+    return k if -1 <= k <= config().race.weeks else None
+
+
+def race_rest(race: RaceGoal | None) -> set[date]:
+    """Dni wokół startu bez treningu, razem z dniem zawodów."""
+    r = config().race
+    return {race.date + timedelta(days=i) for i in range(-r.rest_before, r.rest_after + 1)} if race else set()
+
+
+def loose_week(mon: date, shifts: dict[date, dict]) -> bool:
+    """Luźny grafik: dużo dni wolnych, żadnej nocnej (także w niedzielę przed) i najwyżej jedna zmiana 12 h."""
+    own = [(shifts.get(mon + timedelta(days=i)) or {}).get("shift") for i in range(-1, 7)]
+    return "night" not in own and own[1:].count("free") >= config().base.loose_free_days and own[1:].count("d12") <= 1
+
+
+def race_size(k: int, ref: float, longest: float, factor: float) -> tuple[int, int, bool]:
+    """(minuty tygodnia, najdłuższy bieg, czy lżejszy) na `k` tygodni przed startem. Tylko k >= 1."""
+    c, r = config(), config().race
+    easy = r.taper.get(k) or (c.base.light_factor if k in r.light else None)
+    target = int(min(ref * (easy or factor), r.week_max))
+    long = longest * (r.long_taper.get(k, 1.0) if easy else min(factor, c.base.growth))
+    return target, int(min(long, c.base.long_max, target * r.long_share)), easy is not None
+
+
+def outlook(mon: date, race: RaceGoal, minutes: float, longest: float) -> list[dict]:
+    """Droga do startu, jeśli wszystko pójdzie zgodnie z planem: od bieżącego tygodnia (`minutes`, `longest`)."""
+    c = config()
+    k = weeks_to_race(race, mon)
+    if k is None or k < 0:
+        return []
+    out = [{"monday": mon.isoformat(), "left": k, "minutes": round(minutes), "long": round(longest), "light": False}]
+    ref, longs = minutes, [longest]
+    for n in range(k - 1, 0, -1):
+        target, long, easy = race_size(n, ref, max(longs[-4:]), c.base.growth)
+        ref = ref if easy else target
+        longs.append(long)
+        out.append({"monday": (mon + timedelta(days=7 * (k - n))).isoformat(), "left": n, "minutes": target, "long": long, "light": easy})
+    if k:
+        out.append({"monday": monday(race.date).isoformat(), "left": 0, "minutes": sum(c.race.last_week), "long": 0, "light": True})
+    return out
+
+
+def _templates(ctx: Context, mon: date) -> tuple[list[dict], str, bool]:
+    """Treningi na pełny tydzień od najważniejszego + powód + czy tydzień jest lżejszy."""
     c = config()
     if ctx.mode == "return":
         n = ctx.ladder["step"]
-        return [ladder_session(n)] * 3, f"Krok {n + 1} z {len(c.ladder)} powrotu ({ctx.ladder['why']})"
-    b = c.base
+        return [ladder_session(n)] * 3, f"Krok {n + 1} z {len(c.ladder)} powrotu ({ctx.ladder['why']})", False
+    b, r, race, k = c.base, c.race, ctx.prefs.race, weeks_to_race(ctx.prefs.race, mon)
+    if k == 0:
+        return [steady("easy", m) for m in r.last_week], "Tydzień startu: krótko i lekko, świeżość jest teraz ważniejsza niż trening", True
+    if k == -1:
+        return [steady("easy", m) for m in r.recovery], "Regeneracja po starcie", True
     by_week = [[x.run for j in range(7) if (x := ctx.logs.get(mon - timedelta(days=7 * i - j))) and x.run > 0]
                for i in range(1, 7)]
     # Pojedynczy bieg w tygodniu to przerwa, a nie zwykły tydzień – zaniżałby średnią po powrocie.
@@ -312,9 +371,14 @@ def _templates(ctx: Context, mon: date) -> tuple[list[dict], str]:
     avg = mean(weeks[:3]) if weeks else 0
     longest = max((x.longest_run for d, x in ctx.logs.items() if 0 < (mon - d).days <= 30), default=0)
     # Mały stosunek po tygodniu bez biegania to przerwa, a nie rezerwa: wtedy bez przyspieszania.
-    catch_up = ctx.ratio is not None and ctx.ratio < b.ratio_low and not ctx.yellow and len(by_week[0]) >= b.min_week_runs
+    steady_on = len(by_week[0]) >= b.min_week_runs and not ctx.yellow
+    catch_up = steady_on and ctx.ratio is not None and ctx.ratio < b.ratio_low
+    loose = loose_week(mon, ctx.shifts)
     ratio = "" if ctx.ratio is None else f"{ctx.ratio:.2f}".replace(".", ",")
-    if ctx.light:
+    light = ctx.light if k is None or k > max(r.light) + b.light_every - 1 else k in r.light or k in r.taper
+    if light and k in r.taper:
+        factor, why = r.taper[k], f"odciążenie przed startem, zostało tygodni: {k}"
+    elif light:
         factor, why = b.light_factor, "lżejszy tydzień, co czwarty"
     elif ctx.ramp is not None and ctx.ramp > b.max_ramp:
         factor, why = 1.0, "bez zwiększania: obciążenie rośnie za szybko"
@@ -322,33 +386,49 @@ def _templates(ctx: Context, mon: date) -> tuple[list[dict], str]:
         factor, why = 1.0, f"bez zwiększania: stosunek obciążeń {ratio}"
     elif catch_up:
         factor, why = b.growth_catch_up, f"do 15% więcej niż średnio ostatnio, bo stosunek obciążeń to {ratio}"
+    elif loose and steady_on and (ctx.ratio is None or ctx.ratio <= b.ratio_loose):
+        factor, why = b.growth_catch_up, "do 15% więcej niż średnio ostatnio, bo masz luźny grafik"
+    elif k is not None and len(by_week[0]) < b.min_week_runs:
+        factor, why = 1.0, "bez zwiększania po tygodniu prawie bez biegania"
     else:
         factor, why = b.growth, "najwyżej 10% więcej niż średnio ostatnio"
     target = int(avg * factor)
-    long = int(min(longest * (1.0 if factor < b.growth else b.growth), b.long_max))
+    long, share = int(min(longest * (1.0 if factor < b.growth else b.growth), b.long_max)), b.long_share
+    if k is not None:                               # odniesieniem jest ostatni pełny tydzień, a nie średnia z lżejszymi
+        full = next((sum(w) for i, w in enumerate(by_week, 1)
+                     if len(w) >= b.min_week_runs and mon - timedelta(days=7 * i) not in ctx.light_weeks), avg)
+        target, long, _ = race_size(k, max(avg, min(full, r.spike * avg)), longest, 1.0 if light else factor)
+        if light and not (k in r.taper or k in r.light):
+            target, long = int(target * b.light_factor), int(long * b.light_factor)
+        share, why = r.long_share, why.replace("średnio ostatnio", "w ostatnim pełnym tygodniu")
     n = 3
     while n > 1 and target / n < c.min_session:
         n -= 1
-    long = min(long, max(int(target * b.long_share), target // n))
-    fourth = (ctx.prefs.max_sessions == 4 and n == 3 and not ctx.light and not ctx.yellow
-              and regular_weeks(ctx.logs, mon) >= b.fourth_after_weeks
+    long = min(long, max(int(target * share), target // n))
+    fourth = (ctx.prefs.max_sessions == 4 and n == 3 and (not light or k in r.taper) and not ctx.yellow
+              and regular_weeks(ctx.logs, mon) >= (b.fourth_after_loose if loose else b.fourth_after_weeks)
               and not any((ctx.shifts.get(mon + timedelta(days=i)) or {}).get("shift") == "night" for i in range(-1, 7)))
     if n > 1:
         long = min(long, target - (n - 1) * c.min_session)
     left, extra = target - long, []
     if fourth:
         short = min(b.fourth_max, max(b.fourth_min, target // 6), long)
-        if (left - short) / 2 >= c.min_session:
+        if (left - short) / 2 >= b.fourth_rest_min:
             extra, left = [steady("short", short)], left - short
     out = [steady("long", long)]
     if n > 1:
         rest = min(long, left // (n - 1))
         out += [steady("easy", rest) for _ in range(n - 1)]
-        a = c.build.accent
-        if ctx.mode == "build" and not ctx.light and rest >= c.warmup + c.cooldown + a.reps * (a.run + a.rest) + 5:
+        a, p = c.build.accent, r.pace.get(k)
+        if p and ctx.hard_ok and not ctx.yellow and all(len(w) >= b.min_week_runs for w in by_week[:r.pace_after_weeks]):
+            fits = [m for m in range(p.reps, 0, -1) if rest >= c.warmup + c.cooldown + m * (p.run + p.rest) + 5]
+            if fits:
+                easy = rest - c.warmup - c.cooldown - fits[0] * (p.run + p.rest)
+                out[1] = {**session("pace", p.model_copy(update={"easy": easy, "reps": fits[0]})), "pace": race.pace_s}
+        elif k is None and ctx.mode == "build" and not light and rest >= c.warmup + c.cooldown + a.reps * (a.run + a.rest) + 5:
             easy = rest - c.warmup - c.cooldown - a.reps * (a.run + a.rest)
             out[1] = session("accent", a.model_copy(update={"easy": easy}))
-    return out + extra, f"Cel tygodnia ok. {target} min ({why})"
+    return out + extra, f"Cel tygodnia ok. {target} min ({why})", light
 
 
 def _spaced(days: tuple[date, ...], others: set[date], pair_ok: bool) -> bool:
@@ -362,10 +442,10 @@ def _assign(days: tuple[date, ...], items: list[dict], kinds: dict[date, str], c
     """Przypisuje treningi do dni: najdłuższy do wolnego, krótki do pary dzień po dniu."""
     left, out, given = list(days), {}, {}
     pair = next(((a, b) for a, b in zip(days, days[1:]) if (b - a).days < 2), ())
-    order = sorted(items, key=lambda s: ("long", "accent", "short").index(s["kind"]) if s["kind"] in ("long", "accent", "short") else 3)
+    order = sorted(items, key=lambda s: {"long": 0, "accent": 1, "pace": 1, "short": 2}.get(s["kind"], 3))
     for s in order[:len(days)] if not pair else order:
-        ok = {"long": ("free",), "accent": ("free", "d8")}.get(s["kind"])
-        pool = [d for d in left if (not ok or kinds[d] in ok) and not (pair and s["kind"] in ("long", "accent") and d in pair)]
+        ok = {"long": ("free",), "accent": ("free", "d8"), "pace": ("free", "d8")}.get(s["kind"])
+        pool = [d for d in left if (not ok or kinds[d] in ok) and not (pair and s["kind"] in ("long", *HARD) and d in pair)]
         if s["kind"] == "short" and pair:
             pool = [d for d in left if d in pair]
         if not pool:
@@ -394,14 +474,15 @@ def plan_week(mon: date, start: date, ctx: Context) -> dict:
     """Plan od `start` do niedzieli. Dni wcześniejsze dokłada wywołujący (są już historią)."""
     week = [mon + timedelta(days=i) for i in range(7)]
     kinds = {d: day_kind(d, ctx.shifts) for d in week}
-    items, why = _templates(ctx, mon)
+    items, why, light = _templates(ctx, mon)
+    blocked = race_rest(ctx.prefs.race)
     done = {d for d in ctx.trained if mon <= d < start or d == start}
     for d in sorted(done):                          # wykonane: skreślamy najdłuższy, jeśli już był, albo ostatni z listy
         if items:
             was_long = items[0]["kind"] == "long" and (x := ctx.logs.get(d)) and x.longest_run >= 0.9 * items[0]["total"]
             items.pop(0 if was_long else -1)
     n = len(items)
-    free = [d for d in week if d >= start and d not in ctx.trained and kinds[d] in _DAY_SCORE]
+    free = [d for d in week if d >= start and d not in ctx.trained | blocked and kinds[d] in _DAY_SCORE]
     best, best_score = {}, None
     for size in range(min(n, len(free)), 0, -1):
         pair_ok = size == 4
@@ -422,7 +503,7 @@ def plan_week(mon: date, start: date, ctx: Context) -> dict:
     sessions = {d.isoformat(): {**s, "window": win} for d, (s, win) in sorted(best.items())}
     if n and len(sessions) < n:
         why += f". Grafik mieści {len(sessions) + len(done)} z {len(items) + len(done)} treningów i to wystarczy"
-    return {"v": PLAN_VERSION, "monday": mon.isoformat(), "mode": ctx.mode, "light": ctx.light, "why": why,
+    return {"v": PLAN_VERSION, "monday": mon.isoformat(), "mode": ctx.mode, "light": light, "why": why,
             "sessions": sessions}
 
 
@@ -433,10 +514,10 @@ def move_options(plan: dict, day: date, today: date, ctx: Context) -> dict[date,
         return {}
     base = {k: v for k, v in s.items() if k != "window"}
     others = {date.fromisoformat(x) for x in plan["sessions"] if x != day.isoformat()} | ctx.trained
-    out, mon = {}, monday(day)
+    out, mon, blocked = {}, monday(day), race_rest(ctx.prefs.race)
     for i in range(7):
         d = mon + timedelta(days=i)
-        if d <= today or d == day or d in others or not _spaced((d,), others, False):
+        if d <= today or d == day or d in others | blocked or not _spaced((d,), others, False):
             continue
         kind = day_kind(d, ctx.shifts)
         fit = _fit(base, kind, windows(d, ctx.shifts, ctx.prefs)) if kind in _DAY_SCORE else None

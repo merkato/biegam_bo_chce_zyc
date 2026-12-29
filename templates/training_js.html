@@ -5,7 +5,7 @@ function trainingMixin() {
     return {
         tState: null, tBusy: false, tErr: '', tMsg: '',
         tForm: { hr_cap: '', hr_rest: '', hr_max: '' },
-        tFound: null, tPrefs: { places: [], d8: {}, d12: {} }, tWeek: { monday: '', days: [], place: '' },
+        tFound: null, tRace: { name: '', date: '', distance_km: '21.0975', pace: '' }, tPrefs: { places: [], d8: {}, d12: {} }, tWeek: { monday: '', days: [], place: '' },
         tModes: { pause: ['Pauza', 'bez treningów'], return: ['Powrót', 'marsz, marszobieg, bieg'],
                   base: ['Baza', 'spokojne biegi'], build: ['Rozwój', 'baza i jeden akcent'] },
 
@@ -17,6 +17,9 @@ function trainingMixin() {
         tFillPrefs() {
             const p = JSON.parse(JSON.stringify(this.tState.prefs)), h = (x) => x || { start: '', end: '' };
             this.tPrefs = { ...p, earliest: p.earliest || '', sleep: p.sleep || '', d8: h(p.d8), d12: h(p.d12) };
+            const r = p.race;
+            this.tRace = r ? { name: r.name, date: r.date, distance_km: String(r.distance_km), pace: Math.floor(r.pace_s / 60) + ':' + String(r.pace_s % 60).padStart(2, '0') }
+                           : { name: '', date: '', distance_km: '21.0975', pace: '' };
         },
 
         tRefresh() {
@@ -67,7 +70,7 @@ function trainingMixin() {
         // --- karta „Dziś” ---
         tTitle() {
             const c = this.tState.card, name = c.session && c.session.name;
-            return { pause: 'Plan w pauzie', alarm: 'Bez treningu', no_schedule: 'Brak grafiku', rest: 'Odpoczynek',
+            return { race: '🏁 Dziś start!', pause: 'Plan w pauzie', alarm: 'Bez treningu', no_schedule: 'Brak grafiku', rest: 'Odpoczynek',
                      optional: 'Odpoczynek albo spacer', done: 'Zrobione', active: 'Zrobione: dziś był ruch' }[c.status] || name;
         },
         tCardClass() { return { alarm: 'alert', walk: 'warn', rest: '', done: 'good', active: 'good', train: 'good' }[this.tState.card.status] || ''; },
@@ -147,12 +150,37 @@ function trainingMixin() {
             });
         },
 
+        // --- cel startowy ---
+        tRaceValue() {
+            const r = this.tRace;
+            if (!r.date) return null;
+            const m = /^(\d{1,2})[:.,](\d{2})$/.exec(r.pace.trim());
+            if (!m || Number(m[2]) > 59) throw new Error('Docelowe tempo wpisz jako minuty:sekundy, np. 6:30.');
+            return { name: r.name.trim() || 'Start', date: r.date, distance_km: Number(r.distance_km), pace_s: Number(m[1]) * 60 + Number(m[2]) };
+        },
+        tDays(n) { return n === 1 ? 'dzień do startu' : n ? 'dni do startu' : 'dziś start'; },
+        tBar(min) { return Math.round(110 * min / Math.max(1, ...this.tState.race.weeks.map(w => w.minutes))); },
+        tRoadText(w) {
+            const day = 'Tydzień od ' + this.fmtDay(w.monday) + ': ';
+            return w.left ? day + `${w.minutes} min biegu, najdłuższy ${w.long} min${w.light ? ', lżejszy' : ''}` : day + `${w.minutes} min i start`;
+        },
+        tRaceNote() {
+            const r = this.tState.race, out = [];
+            if (r.gap_pct != null) out.push(r.gap_pct <= 1 ? 'Szybkości na ten cel już wystarcza, teraz budujemy wytrzymałość.'
+                : r.gap_pct <= 6 ? 'Cel jest ambitny, ale osiągalny przy regularnym bieganiu.' : 'Dziś to tempo jest za szybkie. Oceń cel ponownie w połowie przygotowań.');
+            if (!r.active) out.push('Plan pod start ruszy w trybie Baza.');
+            else if (!r.weeks.length) out.push(this.tState.week.why ? `Przygotowania zaczynają się ${this.fmtDay(r.starts)}.` : 'Wpisz grafik, a pokażę drogę do startu.');
+            else { const top = Math.max(...r.weeks.map(w => w.long)); out.push(`Najdłuższy bieg dojdzie do ok. ${top} min.`); }
+            return out.join(' ');
+        },
+
         // --- ustawienia ---
         tSavePrefs() {
             const p = JSON.parse(JSON.stringify(this.tPrefs)), hours = (h) => h.start || h.end ? h : null;
             if (this.tState.prefs.mode === 'pause' && p.mode !== 'pause'
                 && !confirm('Czy lekarz zgodził się na powrót do treningu?')) return;
             return this.tRun(async () => {
+                p.race = this.tRaceValue();
                 this.tApply(await this.nApi('/api/training/prefs', { ...p, earliest: p.earliest || null, sleep: p.sleep || null,
                     commute_min: Number(p.commute_min || 0), d8: hours(p.d8), d12: hours(p.d12) }));
                 this.tFillPrefs(); this.tFound = null;

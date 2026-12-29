@@ -5,7 +5,7 @@ from datetime import date, timedelta
 import pytest
 
 from training import engine as E
-from training.schema import Prefs, Week, config
+from training.schema import Prefs, RaceGoal, Week, config
 
 MON = date(2027, 1, 4)
 HOURS = dict(d8={"start": "08:00", "end": "16:00"}, d12={"start": "08:00", "end": "20:00"},
@@ -13,6 +13,9 @@ HOURS = dict(d8={"start": "08:00", "end": "16:00"}, d12={"start": "08:00", "end"
 day = lambda n: MON + timedelta(days=n)
 shift = lambda s: {"shift": s, "start": "20:00" if s == "night" else None, "end": "06:00" if s == "night" else None}
 FREE = {day(i): shift("free") for i in range(-7, 14)}
+
+
+BUSY = {day(i): shift("d8") for i in range(4)}            # zwykły tydzień: 4 zmiany, 3 dni wolne
 
 
 def runs(minutes=40, weeks=10, per_week=(0, 2, 4), long=60):
@@ -76,8 +79,9 @@ def test_week_rules_hold_for_random_schedules(seed):
                     assert w["to"] == "07:15" and s["kind"] != "accent" and s["warmup"] == config().warmup_morning
                 else:
                     assert w["to"] == "21:30"
-        if c.mode != "return":                                  # tydzień najwyżej +10% średniej (+15% przy małym obciążeniu)
-            top = 1.15 if c.ratio == .8 and not c.yellow else 1.1
+        if c.mode != "return":                                  # tydzień najwyżej +10% średniej (+15% przy małym obciążeniu lub luźnym grafiku)
+            loose = E.loose_week(MON, c.shifts) and (c.ratio or 0) <= 1.2
+            top = 1.15 if (c.ratio == .8 or loose) and not c.yellow else 1.1
             weeks = [sum(x.run for d, x in c.logs.items() if E.monday(d) == MON - timedelta(days=7 * i)) for i in (1, 2, 3)]
             weeks = [w for w in weeks if w]
             assert sum(s["total"] for s in plan["sessions"].values()) <= top * sum(weeks) / len(weeks) + 1e-6
@@ -197,7 +201,7 @@ def test_long_run_goes_to_free_day_and_accent_appears_in_build():
 
 
 def test_fourth_session_needs_permission_and_four_regular_weeks():
-    n = lambda k, w, **kw: len(E.plan_week(MON, MON, ctx("base", kw.pop("shifts", None), runs(45, weeks=w),
+    n = lambda k, w, **kw: len(E.plan_week(MON, MON, ctx("base", {**BUSY, **kw.pop("shifts", {})}, runs(45, weeks=w),
                                                         prefs=Prefs(mode="base", max_sessions=k), **kw))["sessions"])
     assert (n(3, 10), n(4, 3), n(4, 10)) == (3, 3, 4)
     assert n(4, 10, light=True) == n(4, 10, yellow=1) == 3
@@ -207,7 +211,7 @@ def test_fourth_session_needs_permission_and_four_regular_weeks():
 def test_week_with_single_run_does_not_lower_target():
     log = lambda n, m: (day(n), E.DayLog(day(n), m, m, m))
     logs = dict([log(-2, 70), log(-5, 30), log(-7, 50), log(-12, 30), log(-13, 45), log(-23, 20)])
-    total = lambda x: sum(s["total"] for s in E.plan_week(MON, MON, ctx("base", logs=x))["sessions"].values())
+    total = lambda x: sum(s["total"] for s in E.plan_week(MON, MON, ctx("base", BUSY, logs=x))["sessions"].values())
     alone = {d: x for d, x in logs.items() if d != day(-23)}
     assert total(logs) == total(alone)
     assert 0.9 * 1.1 * (150 + 75) / 2 <= total(logs) <= 1.1 * (150 + 75) / 2
@@ -217,7 +221,7 @@ def test_week_with_single_run_does_not_lower_target():
 
 def test_load_ratio_steers_weekly_growth():
     def week(logs=None, **kw):
-        plan = E.plan_week(MON, MON, ctx("base", logs=runs() if logs is None else logs, **kw))
+        plan = E.plan_week(MON, MON, ctx("base", BUSY, logs=runs() if logs is None else logs, **kw))
         return sum(s["total"] for s in plan["sessions"].values()), plan["why"]
     usual, why = week()                                               # zwykle 40 + 40 + 60 = 140 min
     assert usual == week(ratio=1.1)[0] == week(ratio=1.0)[0] == week(ratio=1.3)[0] and 150 <= usual <= 154
@@ -232,6 +236,87 @@ def test_load_ratio_steers_weekly_growth():
     assert longest <= 66                                              # najdłuższy bieg nadal najwyżej +10%
     rested = {d: x for d, x in runs().items() if d < day(-7)}         # tydzień bez biegania to przerwa
     assert week(rested, ratio=.1)[0] == week(rested)[0]
+
+
+def test_loose_schedule_allows_more():
+    def week(shifts, logs=None, k=3, **kw):
+        c = ctx("base", shifts, logs or runs(45, weeks=2), prefs=Prefs(mode="base", max_sessions=k), **kw)
+        s = E.plan_week(MON, MON, c)["sessions"].values()
+        return len(s), sum(x["total"] for x in s)
+    assert week(BUSY)[1] < week({})[1] <= 1.15 * 150
+    assert week(BUSY, k=4)[0] == 3 and week({}, k=4)[0] == 4                     # czwarty trening już po 2 tygodniach
+    busy = week(BUSY)[1]
+    assert week({}, ratio=1.25)[1] == week({}, ramp=2, ratio=1.21)[1] == busy    # obciążenie już wysokie
+    assert week({}, yellow=1)[1] == busy
+    assert week({}, ramp=9)[1] < busy
+    for bad in ({day(-1): shift("night")}, {day(1): shift("d12"), day(3): shift("d12")}):
+        assert not E.loose_week(MON, {**FREE, **bad})
+
+
+# --- cel startowy -------------------------------------------------------------------
+
+RACE = RaceGoal(name="Bieg", date=day(69), distance_km=21.0975, pace_s=385)
+
+
+def road(weeks=11, pattern=("d8", "d8", "d12", "d8", "free", "free", "free"), n=4, race=RACE, hard_ok=True, skip=()):
+    """Kolejne tygodnie, w których wykonuje się cały plan (poza `skip`): [(ile do startu, plan)]."""
+    logs = {d: E.DayLog(d, m, m, m) for d, m in ((day(-14), 50), (day(-12), 31), (day(-9), 72), (day(-6), 37), (day(-4), 37), (day(-2), 50))}
+    light, out = set(), []
+    for w in range(weeks):
+        mon = day(7 * w)
+        shifts = {mon + timedelta(days=i): shift(pattern[i % 7]) for i in range(-1, 7)}
+        c = E.Context(mode="base", prefs=Prefs(mode="base", max_sessions=n, race=race, **HOURS), shifts=shifts, logs=dict(logs), ladder={},
+                      trained=set(logs), light_weeks=set(light), hard_ok=hard_ok)
+        p = E.plan_week(mon, mon, c)
+        out.append((E.weeks_to_race(race, mon), p))
+        light |= {mon} if p["light"] else set()
+        if w not in skip:
+            logs |= {d: E.DayLog(d, s["total"], s["total"], s["total"]) for x, s in p["sessions"].items() for d in [date.fromisoformat(x)]}
+    return out
+
+
+minutes = lambda p: sum(s["total"] for s in p["sessions"].values())
+longest = lambda p: max(s["total"] for s in p["sessions"].values())
+
+
+@pytest.mark.parametrize("n", [3, 4])
+@pytest.mark.parametrize("pattern", [("d8", "d8", "d12", "d8", "free", "free", "free"), ("d12", "free") * 3 + ("free",), ("free",) * 7])
+def test_race_plan_builds_up_and_tapers(n, pattern):
+    plan = dict(road(pattern=pattern, n=n))
+    assert list(plan) == list(range(9, -2, -1))
+    assert minutes(plan[9]) < minutes(plan[7]) < minutes(plan[5]) <= minutes(plan[3]) > minutes(plan[2]) > minutes(plan[1]) > minutes(plan[0])
+    assert minutes(plan[6]) < minutes(plan[7]) and {k for k in plan if plan[k]["light"]} == {6, 2, 1, 0, -1}
+    assert max(map(longest, plan.values())) == longest(plan[3]) >= 100
+    assert max(map(minutes, plan.values())) <= 240
+    long = 72
+    for k in range(9, 0, -1):                                          # najdłuższy bieg nigdy nie skacze o ponad 10%
+        assert longest(plan[k]) <= min(1.1 * long, config().base.long_max)
+        long = max(long, longest(plan[k]))
+    pace = {k for k in plan if any(s["kind"] == "pace" for s in plan[k]["sessions"].values())}
+    assert pace == {5, 4, 3, 2, 1}
+    s = next(s for s in plan[3]["sessions"].values() if s["kind"] == "pace")
+    assert s["reps"] >= 2 and "10 min w tempie 6:25/km" in E.describe(s) and E.easier(s)["kind"] == "easy"
+    days = {date.fromisoformat(d) for p in plan.values() for d in p["sessions"]}
+    assert not days & E.race_rest(RACE) and RACE.date in E.race_rest(RACE)
+
+
+def test_race_plan_is_careful():
+    assert not any(s["kind"] == "pace" for _, p in road(hard_ok=False) for s in p["sessions"].values())
+    normal, sick = dict(road()), dict(road(skip=(1,)))
+    assert minutes(sick[7]) <= minutes(normal[9]) and "bez zwiększania" in sick[7]["why"]    # po straconym tygodniu bez skoku
+    far = RACE.model_copy(update={"date": day(7 * 30)})
+    assert E.weeks_to_race(far, MON) is None and E.weeks_to_race(None, MON) is None and E.weeks_to_race(RACE, day(84)) is None
+    same = lambda race: E.plan_week(MON, MON, ctx("base", logs=runs(), prefs=Prefs(mode="base", race=race)))
+    assert same(far) == same(None)
+
+
+def test_outlook_matches_real_planning():
+    plan = dict(road(n=3))
+    look = {w["left"]: w for w in E.outlook(MON, RACE, minutes(plan[9]), longest(plan[9]))}
+    assert list(look) == list(range(9, -1, -1))
+    for k in range(9, 0, -1):
+        assert abs(look[k]["minutes"] - minutes(plan[k])) <= 6 and abs(look[k]["long"] - longest(plan[k])) <= 4
+    assert E.outlook(day(77), RACE, 100, 50) == []
 
 
 def test_done_long_run_is_not_planned_twice():

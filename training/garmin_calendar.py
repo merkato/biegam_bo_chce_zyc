@@ -34,6 +34,8 @@ log = logging.getLogger("biegam.calendar")
 
 BUDGET = 8
 TABLE = "garmin_workouts"
+TALK = "Swobodna rozmowa pełnymi zdaniami."
+TALK_HARD = "Mocniejsze odcinki bez zadyszki, reszta spokojnie."
 SEARCH_LIMIT = 20                # tylu najnowszych treningów szukamy po niepewnej wysyłce
 
 
@@ -63,7 +65,7 @@ def build(d: date, s: dict, easy_top: int, top: int, hr_rest: int, hr_max: int) 
     sport = {"sportTypeId": 1, "sportTypeKey": "running"}
     return RunningWorkout(
         workoutName=f"Biegam: {s['name']} ({d:%d.%m})", estimatedDurationInSecs=s["total"] * 60,
-        description=f"{engine.describe(s)}. Swobodna rozmowa pełnymi zdaniami.",
+        description=f"{engine.describe(s)}. {TALK_HARD if s['kind'] in engine.HARD else TALK}",
         workoutSegments=[WorkoutSegment(segmentOrder=1, sportType=sport, workoutSteps=steps)]).to_dict()
 
 

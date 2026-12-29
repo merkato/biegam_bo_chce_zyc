@@ -105,6 +105,35 @@ Tryb wybierasz ręcznie. Aplikacja może zaproponować zmianę, ale sama nigdy n
 - Dryf ≥5%: tylko spokojne biegi. Brak wiarygodnego dryfu traktujemy tak samo.
 - Opuszczonego treningu nie odrabiamy. Można go przełożyć na wolny dzień, jeśli nie powstaną dwa treningi dzień po dniu.
 
+### Luźny grafik
+
+Luźny tydzień = co najmniej 4 dni wolne, bez zmiany nocnej (także w niedzielę przed) i najwyżej jedna zmiana 12 h. Wtedy:
+- tydzień może urosnąć o 15% zamiast 10%, o ile stosunek obciążeń nie przekracza 1,2 i nie ma żółtych sygnałów,
+- czwarty trening jest możliwy już po 2 regularnych tygodniach (zamiast 4), jeśli zwykłe biegi zostają po co najmniej 35 min.
+
+Najdłuższy bieg nadal rośnie najwyżej o 10%. Decyzja dnia dalej może tylko łagodzić.
+
+### Przygotowanie do startu
+
+Cel (nazwa, data, dystans do półmaratonu, tempo) wpisuje się w ustawieniach planu. Działa w trybie Baza i Rozwój od 12 tygodni
+przed startem; drabina powrotu i pauza mają pierwszeństwo. Tygodnie liczymy wstecz od zawodów (`race` w `config.yaml`):
+
+| Do startu | Co się dzieje |
+|---|---|
+| 12–7 tygodni | Więcej minut: do +10% względem **ostatniego pełnego** tygodnia (+15% przy luźnym grafiku lub małym obciążeniu) |
+| 6 | Lżejszy tydzień (−30%) |
+| 5–3 | Dalszy wzrost; jeden bieg ma odcinki w tempie docelowym (2 × 8, 2 × 10, 3 × 10 min). Szczyt 3 tygodnie przed startem |
+| 2 i 1 | Odciążenie: 85% i 60% pełnego tygodnia, krótsze odcinki w tempie docelowym zostają |
+| 0 | Dwa krótkie, lekkie biegi, 2 dni bez treningu, start |
+| po starcie | 3 dni bez treningu i tydzień regeneracji |
+
+- Najdłuższy bieg to do połowy tygodnia, najwyżej 120 min i najwyżej +10% względem najdłuższego z 30 dni. Tydzień ma najwyżej 240 min.
+- Odcinki w tempie docelowym tylko bez żółtych sygnałów, po 3 tygodniach z regularnym bieganiem, a przy limicie tętna za zgodą.
+  Wchodzą mimo dryfu ≥5%, bo to tempo półmaratonu, a nie interwały; granica tętna jak dla akcentu.
+- Po tygodniu prawie bez biegania plan nie rośnie. Opuszczonych treningów nie odrabiamy.
+- Karta startu pokazuje cel, prognozę z obecnej formy i słupki tygodni. Prognoza zakłada wykonanie planu i liczy tym samym wzorem,
+  co prawdziwe układanie. Liczby są ostrożną konwencją, nie progiem z badań.
+
 ### Czwarty trening
 
 - Tylko w trybie Baza lub Rozwój, gdy pozwolisz na to w ustawieniach („do 4”), po **4 kolejnych tygodniach z 3 wykonanymi
@@ -374,7 +403,7 @@ Każdy etap to osobny commit z testami i działa bez następnych.
 | **5. Kalendarz Connect** | Próba na jednym treningu, potem wysyłka, aktualizacja i usuwanie tygodnia | Sprawdzone na prawdziwym zegarku |
 | **6. Połączenie z żywieniem** | Typ dnia z planu treningowego | Pudełka większe tylko w dni ≥300 kcal |
 
-Później, jeśli będzie potrzeba: cel startowy z datą, temperatura z czasu biegu przy ocenie dryfu
+Później, jeśli będzie potrzeba: temperatura z czasu biegu przy ocenie dryfu
 (`get_activity_weather`, jedno zapytanie na bieg), wydruk tygodnia.
 
 ### Uściślenia z etapu 2

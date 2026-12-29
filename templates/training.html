@@ -15,7 +15,7 @@
         <template x-if="tState.card.session">
             <div>
                 <div class="t-steps" x-text="tState.card.session.text"></div>
-                <div class="sub">Tętno do <b x-text="tState.card.session.hr_max"></b> i swobodna rozmowa pełnymi zdaniami.
+                <div class="sub">Tętno do <b x-text="tState.card.session.hr_max"></b> <span x-text="['pace', 'accent'].includes(tState.card.session.kind) ? 'na szybszych odcinkach, reszta spokojnie.' : 'i swobodna rozmowa pełnymi zdaniami.'"></span>
                     <span x-show="!tState.card.session.weather" x-text="tWindow(tState.card.session.window)"></span></div>
                 <div class="t-wx" x-show="tState.card.session.weather" x-text="tWeather(tState.card.session)"></div>
             </div>
@@ -75,6 +75,26 @@
         </div>
     </div>
 
+    <!-- START -->
+    <template x-if="tState.race">
+        <div class="card n-sec">
+            <h2 class="n-h">🏁 <span x-text="tState.race.name"></span></h2>
+            <div class="t-race"><div><b x-text="tState.race.days"></b> <small x-text="tDays(tState.race.days)"></small></div>
+                <div><small>cel</small> <b x-text="tState.race.goal"></b> <small x-text="tState.race.pace + '/km'"></small></div>
+                <div x-show="tState.race.predicted"><small>forma na dziś</small> <b x-text="tState.race.predicted"></b> <small x-text="tState.race.predicted_pace + '/km'"></small></div></div>
+            <p class="t-note" x-text="tRaceNote()"></p>
+            <div class="t-road" x-show="tState.race.weeks.length" role="list" aria-label="Minuty biegu w tygodniach do startu">
+                <template x-for="w in tState.race.weeks" :key="w.monday">
+                    <div role="listitem" :title="tRoadText(w)" :aria-label="tRoadText(w)"><small x-text="w.minutes"></small>
+                        <div class="t-bar" :class="{light: w.light}" :style="`height: ${tBar(w.minutes)}px`"><i :style="`height: ${tBar(w.long)}px`"></i></div>
+                        <small x-text="w.left ? w.monday.slice(8) + '.' + w.monday.slice(5, 7) : '🏁'"></small></div>
+                </template>
+            </div>
+            <p class="t-note" x-show="tState.race.weeks.length">Minuty biegu w tygodniu, ciemniej najdłuższy bieg, jaśniejsze słupki to lżejsze tygodnie.
+                To prognoza: każdy tydzień układa się od nowa z tego, co zrobisz, z samopoczucia i grafiku.</p>
+        </div>
+    </template>
+
     <!-- TYDZIEŃ -->
     <div class="card n-sec" x-show="tState.week.why">
         <div class="n-head"><h2 class="n-h">Ten tydzień</h2>
@@ -88,7 +108,7 @@
                     <td><template x-if="d.session"><div><b x-text="d.session.name"></b><br><small x-text="d.session.text"></small>
                             <small x-show="d.session.window && !d.session.weather" x-text="' · ' + tWindow(d.session.window)"></small>
                             <template x-if="d.session.weather"><div class="t-wx" x-text="tWeather(d.session)"></div></template></div></template>
-                        <span x-show="!d.session" x-text="d.status === 'extra' ? 'ruch poza planem' : 'odpoczynek'" style="color: #7f8c8d;"></span></td>
+                        <b x-show="d.race" x-text="'🏁 ' + d.race"></b><span x-show="!d.session && !d.race" x-text="d.status === 'extra' ? 'ruch poza planem' : 'odpoczynek'" style="color: #7f8c8d;"></span></td>
                     <td x-text="tStatus(d)"></td>
                 </tr>
             </template>
@@ -151,6 +171,14 @@
             </div>
             <label class="n-check" x-show="tPrefs.mode === 'build'"><input type="checkbox" x-model="tPrefs.accent_ok">
                 Lekarz zgodził się na mocniejsze odcinki mimo limitu tętna</label>
+            <label>Cel startowy (plan pod bieg do półmaratonu; pusta data = bez startu)</label>
+            <div class="n-gen">
+                <div><label for="t-rn">Nazwa biegu</label><input id="t-rn" type="text" maxlength="80" x-model="tRace.name"></div>
+                <div><label for="t-rd">Data</label><input id="t-rd" type="date" x-model="tRace.date"></div>
+                <div><label for="t-rk">Dystans</label><select id="t-rk" x-model="tRace.distance_km">
+                    <option value="21.0975">półmaraton</option><option value="10">10 km</option><option value="5">5 km</option></select></div>
+                <div><label for="t-rp">Docelowe tempo (min:s na km)</label><input id="t-rp" type="text" inputmode="numeric" placeholder="6:30" x-model="tRace.pace"></div>
+            </div>
             <label>Miejsca</label>
             <template x-for="(p, i) in tPrefs.places" :key="i">
                 <div class="t-placebox">

@@ -131,6 +131,10 @@
         .t-place { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; } .t-place input[type=text] { flex: 1 1 180px; max-width: 280px; } .t-place button { width: auto; margin-top: 5px; }
         .t-placebox { margin-bottom: 10px; } .t-placebox small { color: #555; } .t-found { display: block; width: auto; margin: 6px 0 0; font-weight: normal; text-align: left; }
         .t-fresh { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin-top: 10px; color: #555; } .t-fresh button { width: auto; margin: 0; padding: 6px 12px; font-size: .85em; }
+        .t-race { display: flex; flex-wrap: wrap; gap: 6px 26px; align-items: baseline; } .t-race b { font-size: 1.5em; } .t-race small { color: #555; }
+        .t-road { display: flex; gap: 6px; align-items: flex-end; margin: 14px 0 6px; max-width: 760px; } .t-road > div { flex: 1 1 0; min-width: 0; text-align: center; } .t-road small { font-size: .72em; color: #555; white-space: nowrap; }
+        @media (max-width: 600px) { .t-road > div:nth-last-child(even) > small:last-child { visibility: hidden; } }
+        .t-bar { position: relative; background: #8fbbe0; border-radius: 4px 4px 0 0; overflow: hidden; } .t-bar.light { background: #cfe0ef; } .t-bar i { position: absolute; left: 0; right: 0; bottom: 0; background: #1f77b4; } .t-bar.light i { background: #7fa9cc; }
         .t-wx { margin-top: 6px; color: #1f5f8b; font-size: .92em; }
         .n-pantry-add { display: grid; grid-template-columns: minmax(0, 320px) 90px auto; gap: 8px; align-items: center; justify-content: start; } .n-pantry-item.empty { color: #b45309; }
         .n-receipt { margin-top: 10px; border-top: 1px solid #eee; padding-top: 6px; } .n-receipt h4 { margin: 0 0 4px; }

@@ -1,4 +1,5 @@
 """Schematy modułu treningowego: progi (config.yaml), ustawienia, grafik tygodnia."""
+from datetime import date
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Literal
@@ -43,6 +44,9 @@ class Base(_Model):
     growth_catch_up: float = Field(ge=1, le=1.15)
     ratio_low: float
     ratio_high: float
+    loose_free_days: int
+    ratio_loose: float
+    fourth_after_loose: int
     light_every: int
     light_factor: float
     max_ramp: float
@@ -51,12 +55,29 @@ class Base(_Model):
     fourth_after_weeks: int
     fourth_min: int
     fourth_max: int
+    fourth_rest_min: int
 
 
 class Build(_Model):
     after_weeks: int
     max_drift: float
     accent: Block
+
+
+class Race(_Model):
+    weeks: int
+    light: list[int]
+    taper: dict[int, Annotated[float, Field(gt=0, le=1)]]
+    long_taper: dict[int, Annotated[float, Field(gt=0, le=1)]]
+    long_share: float
+    week_max: int
+    spike: float
+    pace: dict[int, Block]
+    pace_after_weeks: int
+    last_week: list[int]
+    rest_before: int
+    rest_after: int
+    recovery: list[int]
 
 
 class Signals(_Model):
@@ -108,6 +129,7 @@ class Config(_Model):
     done_share: float
     base: Base
     build: Build
+    race: Race
     signals: Signals
     day_max: dict[str, int | None]
     windows: Windows
@@ -134,6 +156,14 @@ class Place(_Model):
     label: str = Field(default="", max_length=120)             # co znalazła wyszukiwarka
 
 
+class RaceGoal(_Model):
+    """Cel startowy. Plan przygotowuje do dystansów do półmaratonu."""
+    name: str = Field(min_length=1, max_length=80)
+    date: date
+    distance_km: float = Field(ge=5, le=21.1)
+    pace_s: int = Field(ge=180, le=720)                        # docelowe tempo, sekundy na km
+
+
 class Prefs(_Model):
     """Ustawienia planu. Godzin nie zgadujemy: puste = karta nie podaje pory."""
     mode: Mode = "pause"
@@ -147,6 +177,7 @@ class Prefs(_Model):
     d8: Hours | None = None
     d12: Hours | None = None
     places: list[Place] = Field(default=[], max_length=10)
+    race: RaceGoal | None = None
 
     @model_validator(mode="after")
     def _check(self):

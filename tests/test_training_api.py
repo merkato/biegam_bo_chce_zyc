@@ -17,7 +17,7 @@ FREE = {"days": [{"shift": "free"}] * 7, "place": None}
 
 
 def prefs(**kw):
-    return schema.Prefs(**{"mode": "return", **kw}).model_dump()
+    return schema.Prefs(**{"mode": "return", **kw}).model_dump(mode="json")
 
 
 @pytest.fixture
@@ -194,3 +194,33 @@ def test_state_shows_load_ratio(tab):
              "activityTrainingLoad": 80} for i, d in enumerate((1, 8, 15, 22), 1)]
     store.save_activities(EMAIL, acts)
     assert tab("state")["week"]["load"]["ratio"] == 1.0
+
+
+def race(days, **kw):
+    return {"name": "Bieg testowy", "date": str(TODAY + timedelta(days=days)), "distance_km": 21.0975, "pace_s": 385, **kw}
+
+
+def test_race_goal_road_and_race_day(tab):
+    assert tab("prefs", prefs(mode="base"))["race"] is None
+    store.save_activities(EMAIL, [{"activityId": i, "activityType": {"typeKey": "running"}, "startTimeLocal": f"{TODAY - timedelta(days=d)} 07:00:00",
+                                   "duration": 2400, "movingDuration": 2400, "averageHR": 120, "maxHR": 140, "averageSpeed": 2.5}
+                                  for i, d in enumerate((1, 3, 5, 8, 10, 12, 15, 17, 19, 22), 1)])
+    tab("week", {"monday": str(MON), "week": FREE})
+    st = tab("prefs", prefs(mode="base", race=race(70)))
+    assert st["prefs"]["race"]["date"] == race(70)["date"]
+    r = st["race"]
+    assert (r["days"], r["pace"], r["goal"], r["active"]) == (70, "6:25", "2:15:23", True)
+    assert r["weeks"][0]["left"] in (9, 10) and r["weeks"][-1]["left"] == 0 and r["weeks"][-1]["minutes"] == 55
+    assert max(w["long"] for w in r["weeks"]) > r["weeks"][0]["long"]
+    assert tab("state") == st
+    assert tab("prefs", prefs(mode="return", race=race(70)))["race"]["weeks"] == []       # drabina ma pierwszeństwo
+
+    st = tab("prefs", prefs(mode="base", race=race(0)))
+    assert st["card"]["status"] == "race" and "2:15:23" in st["card"]["why"] and st["card"]["session"] is None
+    row = next(d for d in st["week"]["days"] if d["date"] == str(TODAY))
+    assert row["race"] == "Bieg testowy" and row["session"] is None
+    assert st["garmin"]["next"] is None or st["garmin"]["next"]["date"] > str(TODAY)
+    assert tab("day", {"feeling": "bad", "minutes": None})["card"]["warnings"]
+    assert tab("prefs", prefs(mode="base", race=race(-5)))["race"] is None                # po starcie karta znika
+    for bad in ({"pace_s": 60}, {"distance_km": 42.2}, {"name": ""}):
+        tab("prefs", {**prefs(), "race": race(70, **bad)}, code=422)

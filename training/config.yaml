@@ -34,6 +34,9 @@ base:
   growth_catch_up: 1.15     # tydzień (nie najdłuższy bieg), gdy stosunek obciążeń jest poniżej ratio_low
   ratio_low: 1.0            # stosunek obciążeń: 7 dni do średniego tygodnia z 28 dni
   ratio_high: 1.3           # powyżej nie zwiększamy
+  loose_free_days: 4        # luźny tydzień: tyle dni wolnych, bez nocnych i najwyżej jedna zmiana 12 h
+  ratio_loose: 1.2          # w luźnym tygodniu +15% także do tego stosunku
+  fourth_after_loose: 2     # w luźnym tygodniu czwarty trening już po tylu regularnych tygodniach
   light_every: 4
   light_factor: 0.7
   max_ramp: 5               # przyrost CTL na tydzień; powyżej nie zwiększamy
@@ -42,10 +45,31 @@ base:
   fourth_after_weeks: 4
   fourth_min: 20
   fourth_max: 30
+  fourth_rest_min: 35       # czwarty trening tylko, gdy zwykłe biegi zostają co najmniej tak długie
 build:
   after_weeks: 8
   max_drift: 5
   accent: {reps: 4, run: 3, rest: 2}
+
+race:                       # przygotowanie do startu; klucze = ile tygodni zostało do tygodnia zawodów
+  weeks: 12                 # wcześniej obowiązuje zwykła Baza
+  light: [6]
+  taper: {2: 0.85, 1: 0.6}  # część ostatniego pełnego tygodnia
+  long_taper: {6: 0.75, 2: 0.75, 1: 0.5}   # część najdłuższego biegu
+  long_share: 0.5
+  week_max: 240             # minut biegu w tygodniu; najdłuższy bieg ogranicza base.long_max
+  spike: 1.25               # punkt odniesienia najwyżej tyle razy średnia z 3 tygodni
+  pace:                     # odcinki w tempie docelowym
+    5: {reps: 2, run: 8, rest: 3}
+    4: {reps: 2, run: 10, rest: 3}
+    3: {reps: 3, run: 10, rest: 3}
+    2: {reps: 2, run: 10, rest: 3}
+    1: {reps: 2, run: 5, rest: 3}
+  pace_after_weeks: 3       # tyle ostatnich tygodni musi mieć po co najmniej 2 dni z biegiem
+  last_week: [30, 25]       # treningi w tygodniu startu
+  rest_before: 2            # dni bez treningu przed startem
+  rest_after: 3
+  recovery: [30, 30]        # tydzień po starcie
 
 signals:
   fresh_days: 2             # starsze pomiary się nie liczą
