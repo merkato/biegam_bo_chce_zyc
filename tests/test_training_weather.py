@@ -100,14 +100,14 @@ def test_refit_never_longer():
 
 # --- pobieranie ------------------------------------------------------------------------
 
-def api(calls, fail=()):
+def api(calls, fail=(), **by_hour):
     def get(url, params):
         calls.append((url, params))
         if any(f in url for f in fail):
             raise OSError("brak sieci")
         if url == W.GEOCODE:
             return {"results": [{"name": "Dolina", "latitude": 50.0, "longitude": 20.0, "admin1": "Woj.", "elevation": 400.0}]}
-        f = hours()
+        f = hours(**by_hour)
         if url == W.AIR:
             return {"hourly": {"time": list(f)[:100], "european_aqi": [30] * 100}}
         return {"hourly": {"time": list(f), **{name: [r[k] for r in f.values()] for k, name in W.HOURLY.items()}}}
@@ -231,3 +231,32 @@ def test_place_without_coordinates_asks_for_them(tab):
     assert tab("week", {"monday": str(MON), "week": {**FREE, "place": "Dolina"}})["weather"] == "no_coords"
     assert tab("week", {"monday": str(MON), "week": FREE})["weather"] == "no_place"
     assert tab("prefs", prefs(mode="pause"))["weather"] == "off"
+
+
+# --- godziny i meteogram ---------------------------------------------------------------
+
+def test_rain_reported_for_preceding_hour_lands_in_the_right_one(monkeypatch):
+    """Serwis podaje o 18:00 deszcz z godziny 17–18, a temperaturę dokładnie z 18:00."""
+    monkeypatch.setattr(W, "_get", api([], h18={"rain": 2, "gust": 50, "code": 61, "temp": 4}))
+    f = W.forecast(50.0, 20.0)
+    a, b = f[f"{TODAY}T17:00"], f[f"{TODAY}T18:00"]
+    assert (a["rain"], a["gust"], a["code"], a["temp"]) == (2, 50, 61, 10)
+    assert (b["rain"], b["gust"], b["code"], b["temp"]) == (0, 15, 1, 4)
+    assert f[max(f)]["rain"] is None and f[max(f)]["temp"] == 10
+
+
+def test_day_rows_need_whole_day():
+    f = hours(h3={"rain": 0.44, "code": 71, "temp": -1.26}, h4={"rain": None})
+    rows = W.day_rows(f, TODAY)
+    assert len(rows) == 24 and rows[3] == {"temp": -1.3, "rain": 0.4, "prob": 0, "snow": True}
+    assert rows[4]["rain"] == 0 and not rows[4]["snow"]
+    del f[f"{TODAY}T23:00"]
+    assert W.day_rows(f, TODAY) is None and W.day_rows(f, TODAY + timedelta(days=30)) is None
+
+
+def test_meteogram_only_for_training_still_ahead(card, monkeypatch):
+    assert list(card(hours())["meteo"]) == [str(TODAY)] and card(None)["meteo"] == {}
+    activity(40)
+    monkeypatch.setattr(W, "forecast", lambda lat, lon: hours())
+    from training import service
+    assert service.state(EMAIL, TODAY)["meteo"] == {}

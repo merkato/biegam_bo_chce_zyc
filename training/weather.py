@@ -8,7 +8,7 @@ import json
 import logging
 import time
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from urllib.error import URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
@@ -26,6 +26,7 @@ AIR = "https://air-quality-api.open-meteo.com/v1/air-quality"
 GEOCODE = "https://geocoding-api.open-meteo.com/v1/search"
 HOURLY = {"temp": "temperature_2m", "feels": "apparent_temperature", "rain": "precipitation",
           "prob": "precipitation_probability", "gust": "wind_gusts_10m", "code": "weather_code", "day": "is_day"}
+PRECEDING = {"rain", "prob", "gust", "code"}   # Open-Meteo: wartość o 18:00 dotyczy godziny 17–18
 _failed: dict[str, float] = {}           # miejsce -> kiedy ostatnio się nie udało (żeby nie czekać co klik)
 
 
@@ -55,7 +56,9 @@ def _download(lat: float, lon: float) -> dict[str, dict]:
     with ThreadPoolExecutor(1) as pool:
         aqi = pool.submit(air)
         h = _get(FORECAST, {**place, "hourly": ",".join(HOURLY.values()), "forecast_days": 7})["hourly"]
-        rows = {t: {k: h[name][i] for k, name in HOURLY.items()} for i, t in enumerate(h["time"])}
+        # Wiersz 17:00 opisuje godzinę 17–18, więc sumy „za poprzednią godzinę” bierzemy z następnego wiersza.
+        value = lambda k, i: h[HOURLY[k]][i + (k in PRECEDING)] if i + (k in PRECEDING) < len(h["time"]) else None
+        rows = {t: {k: value(k, i) for k in HOURLY} for i, t in enumerate(h["time"])}
         extra = aqi.result()
     return {t: {**r, "aqi": extra.get(t)} for t, r in rows.items()}
 
@@ -96,6 +99,7 @@ def search_place(query: str) -> list[dict]:
 
 # --- ocena --------------------------------------------------------------------------
 
+SNOW = (71, 73, 75, 77, 85, 86)
 LEVELS = ("ok", "ease", "out")           # out = nie na zewnątrz
 
 
@@ -175,6 +179,15 @@ def best_slot(hours: dict[str, dict], start: datetime, end: datetime, minutes: i
     return best
 
 
+def day_rows(hours: dict[str, dict], d: date) -> list[dict] | None:
+    """24 godziny dnia `d` do meteogramu: {temp, rain, prob, snow}. None = prognoza nie obejmuje całego dnia."""
+    rows = [hours.get(f"{d}T{h:02d}:00") or {} for h in range(24)]
+    if any(r.get("temp") is None for r in rows):
+        return None
+    return [{"temp": round(r["temp"], 1), "rain": round(r.get("rain") or 0, 1), "prob": r.get("prob"),
+             "snow": r.get("code") in SNOW} for r in rows]
+
+
 def _text(rows: list[dict]) -> str:
     r = rows[0]
     temp = r.get("temp") if r.get("temp") is not None else r["feels"]
@@ -182,7 +195,7 @@ def _text(rows: list[dict]) -> str:
     if abs(r["feels"] - temp) >= 2:
         out += f" (odczuwalne {round(r['feels'])}°C)"
     rain, prob = sum(x.get("rain") or 0 for x in rows), max(x.get("prob") or 0 for x in rows)
-    snow = any(x.get("code") in (71, 73, 75, 77, 85, 86) for x in rows)
+    snow = any(x.get("code") in SNOW for x in rows)
     if rain >= 0.1:
         out += f", {'śnieg' if snow else 'deszcz'}"
     elif prob >= 40:

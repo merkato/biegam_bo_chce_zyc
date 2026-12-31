@@ -488,6 +488,17 @@ def _week_view(data: _Data, plan: dict | None) -> list[dict]:
     return out
 
 
+def _meteo(data: _Data, days: list[dict]) -> dict[str, list[dict]]:
+    """Dobowe przebiegi pogody (24 godziny) dla dni z treningiem, który jeszcze przed nami."""
+    out = {}
+    for x in days:
+        d = date.fromisoformat(x["date"])
+        if x["session"] and d >= data.today and not (d == data.today and data.today_done) and (hours := data.forecast(d)):
+            if rows := weather.day_rows(hours, d):
+                out[x["date"]] = rows
+    return out
+
+
 def _runs(data: _Data, plan: dict | None) -> list[tuple[date, dict, dict]]:
     """Biegi do wysłania od dziś: [(dzień, trening w formacie Garmina, trening)]. Wołać po `_today`."""
     options = [(data.today, data.today_session)]
@@ -549,6 +560,7 @@ def state(email: str, today: date) -> dict:
         suggest = "Drabina powrotu ukończona. Możesz przejść na tryb Baza."
     mondays = [data.mon + timedelta(days=7 * i) for i in range(WEEKS_AHEAD)]
     card = _today(data, plan)
+    days = _week_view(data, plan)
     return {
         "today": today.isoformat(), "settings": data.limits, "fitness": data.fit,
         "prefs": data.prefs.model_dump(mode="json"),
@@ -556,9 +568,9 @@ def state(email: str, today: date) -> dict:
         "ladder": {**ladder, "steps": len(config().ladder)} if data.mode == "return" else None,
         "answers": data.days.get(today.isoformat()) or {"feeling": None, "minutes": None}, "legs": _legs_view(data),
         "card": card, "garmin": _garmin_view(data, plan), "race": _race_view(data, plan), "tomorrow": _tomorrow(data, plan),
-        "week": {"monday": key, "why": plan["why"] if plan else None, "days": _week_view(data, plan),
+        "week": {"monday": key, "why": plan["why"] if plan else None, "days": days,
                  "load": {"ratio": data.fit["load_ratio"], "low": config().base.ratio_low, "high": config().base.ratio_high}},
         "schedule": [{"monday": m.isoformat(), "week": data.weeks.get(m.isoformat())} for m in mondays],
-        "weather": _forecast_status(data, today),
+        "weather": _forecast_status(data, today), "meteo": _meteo(data, days),
         "previous": data.weeks.get((data.mon - timedelta(days=7)).isoformat()),
     }

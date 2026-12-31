@@ -453,6 +453,12 @@ Później, jeśli będzie potrzeba: temperatura z czasu biegu przy ocenie dryfu
 - Po wykonanym treningu pogoda niczego już nie zmienia na karcie.
 - Zmrok pochodzi z prognozy; bez niej działa ostrzeżenie według pory roku.
 
+### Meteogram (31.12.2026)
+- Przy treningu, który jeszcze przed nami, karta i tydzień pokazują całą dobę: linia temperatury i godzinowe słupki opadów
+  w dwóch panelach na wspólnej osi, z zaznaczoną proponowaną porą. Dane: `meteo` w odpowiedzi (`weather.day_rows`).
+- Skala opadów sięga co najmniej 2 mm/h, a temperatury 6 °C, żeby mżawka i drobne wahania nie wyglądały groźnie.
+- Open-Meteo podaje opady, porywy i kod pogody za poprzednią godzinę. Do 31.12.2026 czytaliśmy je z godzinnym opóźnieniem.
+
 ### Uściślenia z etapu 4
 
 - Zapamiętane urządzenie ma własny token, który służy tylko do wydania zwykłej sesji (`/api/resume`, bez zapytań do Garmina).

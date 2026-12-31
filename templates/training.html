@@ -1,4 +1,23 @@
 <!-- Zakładka „Trening”: dołączana do index.html (Jinja include), stan w trainingMixin() -->
+{% macro meteogram(date, slot) %}
+<template x-if="tState.meteo[{{ date }}]">
+    <div class="t-met" x-data="{ h: null }" role="img" :aria-label="tMetText(tState.meteo[{{ date }}])" @mouseleave="h = null">
+        <small x-text="h === null ? 'Temperatura, °C' : tMetHour(tState.meteo[{{ date }}], h)"></small>
+        <div class="t-met-plot">
+            <template x-if="{{ slot }}"><div class="t-met-slot" :style="tMetSlot({{ slot }})"></div></template>
+            <div class="t-met-temp">
+                <svg viewBox="0 0 240 100" preserveAspectRatio="none" aria-hidden="true"><polyline :points="tMetLine(tState.meteo[{{ date }}])" fill="none" stroke="#c0392b" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>
+                <template x-for="p in tMetTemps(tState.meteo[{{ date }}])" :key="p.h"><span :style="`left: ${p.x}%; top: ${p.y}px`" x-text="p.t"></span></template>
+            </div>
+            <small x-text="tMetRainTitle(tState.meteo[{{ date }}])"></small>
+            <div class="t-met-rain"><template x-for="(r, i) in tState.meteo[{{ date }}]" :key="i"><i :style="`height: ${tMetBar(tState.meteo[{{ date }}], r)}%`"></i></template></div>
+            <div class="t-met-hit"><template x-for="i in 24" :key="i"><b :class="{on: h === i - 1}" @mouseenter="h = i - 1" @click="h = i - 1"></b></template></div>
+        </div>
+        <div class="t-met-axis" aria-hidden="true"><template x-for="i in 9" :key="i"><span :style="`left: ${(i - 1) * 12.5}%`" x-text="(i - 1) * 3"></span></template></div>
+        <small x-show="{{ slot }}">Niebieski pas: proponowana pora. Dotknij godziny po szczegóły.</small>
+    </div>
+</template>
+{% endmacro %}
 <div class="card n-err" x-show="tErr" x-text="tErr"></div>
 <div class="card" x-show="!tState && !tErr"><p>🔄 Wczytuję plan…</p></div>
 
@@ -22,6 +41,7 @@
             </div>
         </template>
         <div class="sub" x-show="tState.card.why" x-text="tState.card.why"></div>
+        {{ meteogram('tState.today', 'tState.card.session && tState.card.session.weather') }}
         <template x-for="e in tState.card.eased" :key="e"><div class="n-warn" x-text="'Złagodzone: ' + e"></div></template>
         <template x-for="w in tState.card.warnings" :key="w"><div class="n-hint" x-text="w"></div></template>
         <template x-if="tState.card.status === 'alarm'">
@@ -113,7 +133,8 @@
                     <td><b x-text="fmtDay(d.date)"></b><br><small x-text="d.kind || ''"></small></td>
                     <td><template x-if="d.session"><div><b x-text="d.session.name"></b><br><small x-text="d.session.text"></small>
                             <small x-show="d.session.window && !d.session.weather && !['done', 'short'].includes(d.status)" x-text="' · ' + tWindow(d.session.window)"></small>
-                            <template x-if="d.session.weather"><div class="t-wx" x-text="tWeather(d.session)"></div></template></div></template>
+                            <template x-if="d.session.weather"><div class="t-wx" x-text="tWeather(d.session)"></div></template>
+                            <template x-if="d.date !== tState.today"><div>{{ meteogram('d.date', 'd.session && d.session.weather') }}</div></template></div></template>
                         <b x-show="d.race" x-text="'🏁 ' + d.race"></b><span x-show="!d.session && !d.race" x-text="d.status === 'extra' ? 'ruch poza planem' : 'odpoczynek'" style="color: #7f8c8d;"></span></td>
                     <td x-text="tStatus(d)"></td>
                 </tr>

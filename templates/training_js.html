@@ -99,6 +99,33 @@ function trainingMixin() {
             const warn = w.level === 'out' ? ' ⚠ Na razie nie na zewnątrz: ' + w.notes.join(', ') + '.' : '';
             return `${w.level === 'out' ? 'Prognoza' : 'Najlepiej'} ${w.from}–${w.to}: ${w.text}.${warn}`;
         },
+        // --- meteogram: `rows` = 24 godziny {temp, rain, prob, snow} ---
+        tMetY(rows, t) {                         // px w panelu 58 px; skala co najmniej 6 °C, żeby drobne wahania nie wyglądały groźnie
+            const v = rows.map(r => r.temp), mid = (Math.max(...v) + Math.min(...v)) / 2, half = Math.max(3, (Math.max(...v) - Math.min(...v)) / 2);
+            return 36 - (t - mid) / half * 17;
+        },
+        tMetLine(rows) { return rows.map((r, i) => `${i * 10 + 5},${(this.tMetY(rows, r.temp) / 58 * 100).toFixed(1)}`).join(' '); },
+        tMetTemps(rows) {
+            return rows.map((r, h) => ({ h, x: (h + .5) / 24 * 100, y: this.tMetY(rows, r.temp) - 18, t: (Math.round(r.temp) || 0) + '°' })).filter(p => p.h % 3 === 1);
+        },
+        tMetBar(rows, r) { return r.rain ? Math.max(5, 100 * r.rain / Math.max(2, ...rows.map(x => x.rain))) : 0; },
+        tMetMm(x) { return x.toLocaleString('pl', { maximumFractionDigits: 1 }) + ' mm'; },
+        tMetRainTitle(rows) {
+            const sum = rows.reduce((a, r) => a + r.rain, 0), snow = rows.some(r => r.snow && r.rain);
+            return sum < .05 ? 'Opady: brak' : `Opady${snow ? ' (także śnieg)' : ''}: razem ${this.tMetMm(sum)}, najwięcej ${this.tMetMm(Math.max(...rows.map(r => r.rain)))} na godzinę`;
+        },
+        tMetHour(rows, h) {
+            const r = rows[h];
+            return `${h}:00–${h + 1}:00: ${Math.round(r.temp) || 0}°C, ${r.rain ? (r.snow ? 'śnieg ' : 'deszcz ') + this.tMetMm(r.rain) : 'bez opadów'}${r.prob == null ? '' : `, szansa opadów ${Math.round(r.prob)}%`}`;
+        },
+        tMetText(rows) {
+            const v = rows.map(r => r.temp);
+            return `Pogoda w ciągu doby: od ${Math.round(Math.min(...v)) || 0} do ${Math.round(Math.max(...v)) || 0}°C. ${this.tMetRainTitle(rows)}.`;
+        },
+        tMetSlot(w) {
+            const at = t => Number(t.slice(0, 2)) + Number(t.slice(3)) / 60, a = at(w.from), b = at(w.to);
+            return `left: ${a / 24 * 100}%; width: ${((b > a ? b : 24) - a) / 24 * 100}%`;
+        },
         tNoWeather() {
             const st = this.tState;
             if (st.card.status !== 'train' && st.card.status !== 'walk') return '';
