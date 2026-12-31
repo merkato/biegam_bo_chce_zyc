@@ -16,6 +16,7 @@ import store
 from . import engine, garmin_calendar, weather
 from .schema import Prefs, Week, config
 
+WALK_TYPES = analysis.LOAD_TYPES & {"walking", "casual_walking", "speed_walking", "indoor_walking", "hiking"}
 SETTINGS_META = "training_settings"
 FIELDS = {                       # pole: (min, max, nazwa w komunikatach)
     "hr_cap": (80, 220, "Limit tętna"),
@@ -121,7 +122,8 @@ def day_logs(email: str, start: date, end: date, cap: int | None) -> dict[date, 
     for d, acts in by_day.items():
         mins = lambda a: (a.get("duration") or 0) / 60
         runs = [mins(a) for a in acts if a["activityType"]["typeKey"] in analysis.RUN_TYPES]
-        out[d] = engine.DayLog(d, sum(map(mins, acts)), sum(runs), max(runs, default=0), _over_cap(acts, cap, derived))
+        walks = sum(mins(a) for a in acts if a["activityType"]["typeKey"] in WALK_TYPES)
+        out[d] = engine.DayLog(d, sum(map(mins, acts)), sum(runs), max(runs, default=0), _over_cap(acts, cap, derived), walks)
     return out
 
 
@@ -448,6 +450,8 @@ def _ahead(data: _Data, d: date, s: dict | None) -> tuple[dict | None, dict | No
     """(trening, pogoda, okno) na dziś z planu albo przyszły dzień: po uwzględnieniu nóg, z przebieżkami."""
     if d > data.today:
         s = engine.for_legs(s, data.legs)
+    elif data.today_done:                          # po treningu pogoda niczego już nie zmienia
+        return s, None, s and s.get("window")
     if picked := s and _pick(_slots(data, d, s)):
         return data.dress(d, picked[1], picked[0]), picked[0], picked[2]
     return data.dress(d, s), None, s and s.get("window")
@@ -474,11 +478,13 @@ def _week_view(data: _Data, plan: dict | None) -> list[dict]:
         d = data.mon + timedelta(days=i)
         s, log = (plan or {"sessions": {}})["sessions"].get(d.isoformat()), data.logs.get(d)
         status = engine.is_done(s, log) if s else ("extra" if d in trained else None)
+        if s and not status and log and log.run > 0 and (d < data.today or data.today_done):
+            status = "short"
         out.append({"date": d.isoformat(), "kind": engine.DAY_LABELS[engine.day_kind(d, data.shifts)] if d in data.shifts else None,
                     "session": _planned_view(data, d, s),
                     "race": data.prefs.race.name if data.prefs.race and data.prefs.race.date == d else None,
                     "status": status or ("missed" if s and d < data.today else "planned" if s else None),
-                    "minutes": round(log.total) if log else None})
+                    "minutes": {"run": round(log.run), "walk": round(log.walk), "other": round(log.total - log.run - log.walk)} if log else None})
     return out
 
 

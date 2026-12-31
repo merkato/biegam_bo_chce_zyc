@@ -136,13 +136,15 @@ class DayLog:
     run: float = 0
     longest_run: float = 0
     over_cap: bool | None = False    # None = tętno maks. ponad limit, ale nie wiadomo, jak długo
+    walk: float = 0
 
 
 def is_done(s: dict, log: DayLog | None) -> str | None:
-    """„done” = trening zaliczony, „active” = był ruch, ale nie bieg z planu, None = nic."""
-    if not log or log.total < config().done_share * s["total"]:
+    """„done” = trening zaliczony, None = nie. Bieg zalicza tylko bieg: codzienne spacery go nie zastąpią."""
+    if not log:
         return None
-    return "done" if s["kind"] == "walk" or log.run > 0 else "active"
+    minutes = log.total if s["kind"] == "walk" else log.run
+    return "done" if minutes > 0 and minutes >= config().done_share * s["total"] else None
 
 
 def ladder_state(sessions: dict[date, dict], logs: dict[date, DayLog], bad: set[date], today: date) -> dict:

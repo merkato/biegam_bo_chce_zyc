@@ -119,8 +119,10 @@ function trainingMixin() {
             return 'Jutro: ' + (t.session ? `${t.session.name}. ${t.session.weather ? this.tWeather(t.session) : this.tWindow(t.session.window)}` : 'odpoczynek.');
         },
         tStatus(d) {
-            const min = d.minutes ? ` (${d.minutes} min)` : '';
-            return { done: '✓ zrobione' + min, active: '✓ ruch' + min, extra: '✓' + min, missed: 'nieodbyty', planned: '' }[d.status] || '';
+            const parts = d.minutes ? [['bieg', d.minutes.run], ['spacery', d.minutes.walk], ['inny ruch', d.minutes.other]]
+                .filter(x => x[1]).map(x => `${x[0]} ${x[1]} min`) : [];
+            const min = parts.length ? ` (${parts.join(', ')})` : '';
+            return { done: '✓ zrobione' + min, short: 'krócej niż w planie' + min, extra: '✓' + min, missed: 'nieodbyty', planned: '' }[d.status] || '';
         },
         tFresh() {
             const l = this.tState.fitness.last;

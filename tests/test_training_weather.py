@@ -214,7 +214,9 @@ def test_storm_after_training_does_not_erase_it(card, monkeypatch):
     activity(40)
     monkeypatch.setattr(W, "forecast", lambda lat, lon: hours(all={"code": 95}))
     from training import service
-    assert service.state(EMAIL, TODAY)["card"]["status"] == "done"
+    st = service.state(EMAIL, TODAY)
+    assert st["card"]["status"] == "done"
+    assert all(d["session"]["weather"] is None for d in st["week"]["days"] if d["date"] == str(TODAY))
 
 
 def test_eased_session_ends_earlier(card):

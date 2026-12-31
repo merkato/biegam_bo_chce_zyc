@@ -279,3 +279,25 @@ def test_answer_after_run_does_not_change_finished_day(tab):
         assert tab("day", {"feeling": None, "minutes": None, "legs": legs})["card"]["status"] == "done"
     activity(20)                                                                             # przerwany z bólu
     assert tab("state")["card"]["status"] == "active"
+
+
+def test_daily_walks_do_not_complete_a_run(tab):
+    base_plan(tab, d0=40)
+    today = lambda st: next(d for d in st["week"]["days"] if d["date"] == str(TODAY))
+    activity(39, "walking", aid=60)
+    st = tab("state")
+    assert st["card"]["status"] == "train" and today(st)["status"] == "planned"
+    activity(15, aid=61)                                            # 15 min biegu i 39 min spacerów to nie 40 min biegu
+    assert tab("state")["card"]["status"] == "train"
+    activity(37, aid=61)
+    st = tab("state")
+    assert st["card"]["status"] == "done" and today(st)["status"] == "done"
+    assert today(st)["minutes"] == {"run": 37, "walk": 39, "other": 0}
+
+
+def test_too_short_past_run_is_not_called_missed(tab):
+    base_plan(tab, d0=40)
+    activity(15)
+    tab("day", {"feeling": None, "minutes": None, "legs": "run"})     # przerwany: na dziś koniec
+    d = next(d for d in tab("state")["week"]["days"] if d["date"] == str(TODAY))
+    assert d["status"] == "short" and d["minutes"]["run"] == 15

@@ -409,8 +409,9 @@ Endpointy (token jak w żywieniu, bez zapytań do Garmina poza dwoma ostatnimi):
 | `refresh` | krótka synchronizacja (etap 4) |
 | `calendar` | wyślij, zaktualizuj lub usuń treningi w kalendarzu Garmin (etap 5) |
 
-**Rozpoznanie wykonania:** aktywność z `LOAD_TYPES` tego samego dnia, co najmniej 70% planowanego czasu.
-Marsz zamiast biegu zalicza się jako ruch, ale nie przesuwa kroku drabiny. Kilka aktywności jednego dnia sumujemy.
+**Rozpoznanie wykonania:** co najmniej 70% planowanego czasu tego samego dnia. Bieg zaliczają tylko minuty biegu, bo codzienne
+spacery (np. do pracy) zaliczałyby go same; marsz z planu zalicza każda aktywność z `LOAD_TYPES`. Kilka aktywności jednego
+dnia sumujemy. Tabela tygodnia pokazuje bieg i spacery osobno, a za krótki bieg jako „krócej niż w planie”.
 
 ---
 

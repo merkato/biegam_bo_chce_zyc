@@ -112,7 +112,7 @@
                 <tr :class="{today: d.date === tState.today}">
                     <td><b x-text="fmtDay(d.date)"></b><br><small x-text="d.kind || ''"></small></td>
                     <td><template x-if="d.session"><div><b x-text="d.session.name"></b><br><small x-text="d.session.text"></small>
-                            <small x-show="d.session.window && !d.session.weather" x-text="' · ' + tWindow(d.session.window)"></small>
+                            <small x-show="d.session.window && !d.session.weather && !['done', 'short'].includes(d.status)" x-text="' · ' + tWindow(d.session.window)"></small>
                             <template x-if="d.session.weather"><div class="t-wx" x-text="tWeather(d.session)"></div></template></div></template>
                         <b x-show="d.race" x-text="'🏁 ' + d.race"></b><span x-show="!d.session && !d.race" x-text="d.status === 'extra' ? 'ruch poza planem' : 'odpoczynek'" style="color: #7f8c8d;"></span></td>
                     <td x-text="tStatus(d)"></td>

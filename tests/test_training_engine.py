@@ -152,7 +152,7 @@ def test_three_good_sessions_move_one_step_up():
 def test_walking_instead_of_running_does_not_move_up():
     s, l, last = history([0, 0, 0, 1, 1, 1], run=False)
     assert E.ladder_state(s, l, set(), last)["step"] == 1
-    assert E.is_done(s[last], l[last]) == "active"
+    assert E.is_done(s[last], l[last]) is None                 # sam marsz nie zalicza biegu
 
 
 def test_over_cap_and_bad_days_move_down_unknown_does_not():
