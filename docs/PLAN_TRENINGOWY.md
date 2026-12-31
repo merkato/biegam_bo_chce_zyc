@@ -146,12 +146,33 @@ przed startem; drabina powrotu i pauza mają pierwszeństwo. Tygodnie liczymy ws
 
 ### Intensywność
 
-- Spokojny bieg: górna granica = mniejsza z wartości **limit od lekarza − 5** i **HRrest + 70% rezerwy tętna**.
+- Spokojny bieg: górna granica = mniejsza z wartości **limit od lekarza − 5** i **HRrest + 75% rezerwy tętna**.
+  Do 31.12.2026 było 70%: alarm wymuszał hamowanie, które skracało krok i pogarszało odczucia. Po alarmie lepsza jest
+  minuta marszu niż coraz wolniejszy trucht (tak mówi karta i opis treningu; tekstu samego alarmu na zegarku nie da się zmienić).
 - Obok tętna zawsze jest test mowy: „możesz mówić pełnymi zdaniami”. Przy lekach obniżających tętno
   (np. beta-blokerach) tętno zaniża wysiłek, więc wtedy ważniejsza jest rozmowa.
 - Tempo pokazujemy tylko orientacyjnie, z „tempa przy tętnie”, i nie wcześniej niż po 3 biegach z ostatnich 42 dni.
 
 ---
+
+### Przebieżki
+W trybach Baza i Rozwój każdy spokojny bieg ma pod koniec 3 × (20 s przebieżki + 100 s truchtu lub marszu), kosztem
+spokojnej części, więc czas całości się nie zmienia. Cel: lżejszy krok, ekonomia biegu i mniej monotonii.
+- To nakładka na gotowy trening (`engine.with_strides`), nie zapisujemy jej w planie.
+- Bez przebieżek: ból nóg, żółty sygnał, gorsza pogoda, tydzień po starcie, limit tętna bez zgody na akcent,
+  bieg z mniej niż 15 min spokojnej części.
+- Na zegarku te odcinki nie mają granicy tętna, bo tętno reaguje na nie z opóźnieniem.
+
+### Ból nóg
+Po biegu karta pyta „Czy przy bieganiu bolą nogi?” (`engine.legs_state`, progi w `legs:`):
+
+| Odpowiedź | Skutek |
+|---|---|
+| Nie | plan bez zmian |
+| Tylko w biegu | następne biegi do 40 min, bez mocniejszych odcinków i przebieżek, aż jeden przejdzie bez bólu |
+| Także w chodzie | przerwa od biegania do odpowiedzi „Nie”, potem bieg na próbę do 40 min |
+
+Przez 7 dni od bólu układany tydzień nie rośnie i nie ma czwartego treningu.
 
 ## Decyzja na dziś
 

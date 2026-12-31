@@ -88,6 +88,16 @@ def trim(s: dict, max_total: int) -> dict:
     return _finish(s)
 
 
+def with_strides(s: dict) -> dict:
+    """Ten sam czas całości, ale pod koniec kilka przebieżek. Nakładka na gotowy trening, nie zapisujemy jej w planie."""
+    c = config().strides
+    each = (c.run_s + c.rest_s) // 60
+    n = min(c.reps, (s["easy"] - c.min_easy) // each)
+    if s["kind"] not in ("easy", "long", "short") or s["reps"] or n < 2:
+        return s
+    return {**s, "easy": s["easy"] - n * each, "strides": n, "name": f"{s['name']} z przebieżkami"}
+
+
 def pace_text(sec: float) -> str:
     return f"{round(sec) // 60}:{round(sec) % 60:02d}"
 
@@ -98,6 +108,9 @@ def describe(s: dict) -> str:
         parts.append(f"{s['walk']} min żwawego marszu")
     if s["easy"]:
         parts.append(f"{s['easy']} min spokojnego biegu")
+    if s.get("strides"):
+        c = config().strides
+        parts.append(f"{s['strides']} × ({c.run_s} s przebieżki + {c.rest_s} s truchtu lub marszu)")
     if s["reps"]:
         on, off = ("żwawszego biegu", "truchtu") if s["kind"] == "accent" else \
                   (f"w tempie {pace_text(s['pace'])}/km", "truchtu") if s["kind"] == "pace" else ("biegu", "marszu")
@@ -172,6 +185,33 @@ def ladder_state(sessions: dict[date, dict], logs: dict[date, DayLog], bad: set[
                     step, ok, n_bad, why = step + 1, 0, 0, f"{c.ladder_ok} dobre treningi: krok wyżej"
     gap(today)
     return {"step": step, "ok": ok, "completed": completed, "why": why}
+
+
+def legs_state(answers: dict[date, str], runs: set[date], today: date) -> str:
+    """Nogi: ok / trial (krótki bieg na próbę) / stop (boli w chodzie). `answers`: odpowiedzi z karty.
+
+    Po bólu wracamy do planu dopiero, gdy później był bieg i odpowiedź „nie boli”.
+    """
+    known = {d: a for d, a in answers.items() if a and d <= today}
+    pain = max((d for d, a in known.items() if a != "none"), default=None)
+    if pain is None:
+        return "ok"
+    last = max(known)
+    if known[last] == "walk":
+        return "stop"
+    return "ok" if known[last] == "none" and any(pain < d <= last for d in runs) else "trial"
+
+
+def for_legs(s: dict | None, legs: str) -> dict | None:
+    """Trening z planu przy bólu nóg: bez zmian, skrócony i bez mocniejszych odcinków albo żaden."""
+    if s is None or legs == "stop":
+        return None
+    if legs == "ok":
+        return s
+    top, out = config().legs.trial_max, easier(s)
+    if out["kind"] == "long" and out["total"] > top:            # skrócony nie jest już „dłuższym biegiem”
+        out = steady("easy", top, out["warmup"])
+    return {**trim(out, top), "window": s.get("window")}
 
 
 def regular_weeks(logs: dict[date, DayLog], this_monday: date) -> int:
@@ -304,6 +344,7 @@ class Context:
     light: bool = False                         # lżejszy tydzień (co 4.)
     light_weeks: set[date] = field(default_factory=set)   # poniedziałki lżejszych tygodni z zapisanych planów
     hard_ok: bool = False                       # brak limitu tętna albo zgoda na mocniejsze odcinki
+    sore: bool = False                          # niedawno bolały nogi: tydzień nie rośnie
 
 
 def weeks_to_race(race: RaceGoal | None, mon: date) -> int | None:
@@ -380,6 +421,8 @@ def _templates(ctx: Context, mon: date) -> tuple[list[dict], str, bool]:
         factor, why = r.taper[k], f"odciążenie przed startem, zostało tygodni: {k}"
     elif light:
         factor, why = b.light_factor, "lżejszy tydzień, co czwarty"
+    elif ctx.sore:
+        factor, why = 1.0, "bez zwiększania: niedawno bolały nogi"
     elif ctx.ramp is not None and ctx.ramp > b.max_ramp:
         factor, why = 1.0, "bez zwiększania: obciążenie rośnie za szybko"
     elif ctx.ratio is not None and ctx.ratio > b.ratio_high:
@@ -405,7 +448,7 @@ def _templates(ctx: Context, mon: date) -> tuple[list[dict], str, bool]:
     while n > 1 and target / n < c.min_session:
         n -= 1
     long = min(long, max(int(target * share), target // n))
-    fourth = (ctx.prefs.max_sessions == 4 and n == 3 and (not light or k in r.taper) and not ctx.yellow
+    fourth = (ctx.prefs.max_sessions == 4 and n == 3 and (not light or k in r.taper) and not ctx.yellow and not ctx.sore
               and regular_weeks(ctx.logs, mon) >= (b.fourth_after_loose if loose else b.fourth_after_weeks)
               and not any((ctx.shifts.get(mon + timedelta(days=i)) or {}).get("shift") == "night" for i in range(-1, 7)))
     if n > 1:
@@ -420,12 +463,12 @@ def _templates(ctx: Context, mon: date) -> tuple[list[dict], str, bool]:
         rest = min(long, left // (n - 1))
         out += [steady("easy", rest) for _ in range(n - 1)]
         a, p = c.build.accent, r.pace.get(k)
-        if p and ctx.hard_ok and not ctx.yellow and all(len(w) >= b.min_week_runs for w in by_week[:r.pace_after_weeks]):
+        if p and ctx.hard_ok and not ctx.yellow and not ctx.sore and all(len(w) >= b.min_week_runs for w in by_week[:r.pace_after_weeks]):
             fits = [m for m in range(p.reps, 0, -1) if rest >= c.warmup + c.cooldown + m * (p.run + p.rest) + 5]
             if fits:
                 easy = rest - c.warmup - c.cooldown - fits[0] * (p.run + p.rest)
                 out[1] = {**session("pace", p.model_copy(update={"easy": easy, "reps": fits[0]})), "pace": race.pace_s}
-        elif k is None and ctx.mode == "build" and not light and rest >= c.warmup + c.cooldown + a.reps * (a.run + a.rest) + 5:
+        elif k is None and ctx.mode == "build" and not light and not ctx.sore and rest >= c.warmup + c.cooldown + a.reps * (a.run + a.rest) + 5:
             easy = rest - c.warmup - c.cooldown - a.reps * (a.run + a.rest)
             out[1] = session("accent", a.model_copy(update={"easy": easy}))
     return out + extra, f"Cel tygodnia ok. {target} min ({why})", light
@@ -560,7 +603,7 @@ def signals(fit: dict, feeling: str | None, today: date) -> tuple[list[str], lis
 
 
 def decide(planned: dict | None, kind: str, yellow: list[str], feeling: str | None = None,
-           minutes: int | None = None, step: int | None = None) -> dict:
+           minutes: int | None = None, step: int | None = None, legs: str = "ok") -> dict:
     """Co dziś zrobić: {status, session, eased, why}. Nigdy więcej niż w planie.
 
     status: alarm / rest / optional (dobrowolny spacer) / walk (zamiast treningu) / train.
@@ -572,6 +615,9 @@ def decide(planned: dict | None, kind: str, yellow: list[str], feeling: str | No
         return out("alarm", why="Zgłoszone niepokojące objawy.")
     if feeling == "bad":
         return out("rest", why="Gorsze samopoczucie: dziś odpoczynek. Nic nie trzeba odrabiać.")
+    if legs == "stop":
+        return out("rest", why="Nogi bolą także w chodzie: przerwa od biegania. Gdy ból minie, zaznacz „Nie”. "
+                               "Gdy jest punktowy, nocny albo nie mija po kilku dniach, idź do lekarza.")
     if planned is not None and minutes is not None and minutes < 10:
         return out("rest", why="Dziś nie ma czasu na trening. Możesz go przełożyć albo odpuścić bez odrabiania.")
     cap = min(c.signals.walk_max, minutes if minutes is not None else 10_000)
@@ -596,6 +642,8 @@ def decide(planned: dict | None, kind: str, yellow: list[str], feeling: str | No
         lower = trim(ladder_session(step, s["warmup"]), s["total"])
         if lower["run_min"] <= s["run_min"]:
             ease(lower, "krok niżej w planie powrotu")
+    if legs == "trial":
+        ease({k: v for k, v in for_legs(s, legs).items() if k != "window"}, "próba po bólu nóg")
     if yellow:
         ease(trim(easier(s), int(c.signals.yellow_factor * s["total"])), f"skrócone, bo {yellow[0]}")
     if minutes is not None and minutes < s["total"]:

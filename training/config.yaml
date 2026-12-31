@@ -1,7 +1,7 @@
 # Progi planu treningowego. Uzasadnienia: docs/PLAN_TRENINGOWY.md. Zmiana wymaga restartu.
 hr:
   below_cap: 5              # górna granica treningu = limit od lekarza minus tyle
-  easy_reserve: 0.70        # spokojnie: HRrest + 70% rezerwy tętna
+  easy_reserve: 0.75        # alarm spokojnego biegu: HRrest + 75% rezerwy (przy 70% hamowanie psuło krok, 31.12.2026)
   accent_reserve: 0.85      # mocniejszy akcent (i tak nie wyżej niż limit - below_cap)
   watch_low_reserve: 0.40   # dolna granica na zegarku: nisko, żeby nie poganiał
   watch_tolerance: 3        # o tyle uderzeń granica może spaść, zanim każemy wymienić wysłany trening
@@ -26,6 +26,16 @@ warmup_morning: 5
 cooldown: 3
 min_session: 20             # krócej: spacer albo przełożenie
 done_share: 0.7             # wykonane = co najmniej tyle planowanego czasu
+
+strides:                    # przebieżki pod koniec spokojnego biegu, kosztem jego czasu (całość bez zmian)
+  reps: 3
+  run_s: 20                 # run_s + rest_s = pełne minuty
+  rest_s: 100
+  min_easy: 15              # tyle spokojnego biegu musi zostać
+legs:                       # ból nóg przy bieganiu
+  trial_max: 40             # najdłuższy bieg, dopóki jeden nie przejdzie bez bólu
+  hold_days: 7              # tyle dni od bólu tydzień nie rośnie
+  ask_days: 3               # tak długo po biegu pytamy o nogi
 
 base:
   min_runs_28d: 4           # mniej biegów = plan powrotu

@@ -18,6 +18,7 @@ from garminconnect.workout import (
     RunningWorkout,
     WorkoutSegment,
     create_cooldown_step,
+    create_interval_step,
     create_recovery_step,
     create_repeat_group,
     create_targeted_interval_step,
@@ -35,7 +36,8 @@ log = logging.getLogger("biegam.calendar")
 BUDGET = 40                      # tydzień to zwykle 6–8 zapytań; zapas na wymianę i sprzątanie
 KEEP_DAYS = 7                    # tyle dni wykonany trening zostaje w Garminie, zanim go sprzątniemy
 TABLE = "garmin_workouts"
-TALK = "Swobodna rozmowa pełnymi zdaniami."
+TALK = "Swobodna rozmowa pełnymi zdaniami. Alarm tętna: minuta marszu zamiast coraz wolniejszego truchtu."
+TALK_STRIDES = "Przebieżki szybko, ale luźno, bez sprintu."
 TALK_HARD = "Mocniejsze odcinki bez zadyszki, reszta spokojnie."
 SEARCH_LIMIT = 20                # tylu najnowszych treningów szukamy po niepewnej wysyłce
 
@@ -61,12 +63,18 @@ def build(d: date, s: dict, easy_top: int, top: int, hr_rest: int, hr_max: int) 
             create_targeted_interval_step(s["run"] * 60, n + 1, target(top)),
             create_recovery_step(s["rest"] * 60, n + 2)], n))
         n += 3
+    if s.get("strides"):                            # bez granicy tętna: reaguje za późno na tak krótki odcinek
+        c = config().strides
+        steps.append(create_repeat_group(s["strides"], [
+            create_interval_step(c.run_s, n + 1), create_recovery_step(c.rest_s, n + 2)], n))
+        n += 3
     if s["cooldown"]:
         steps.append(create_cooldown_step(s["cooldown"] * 60, n))
     sport = {"sportTypeId": 1, "sportTypeKey": "running"}
     return RunningWorkout(
         workoutName=f"Biegam: {s['name']} ({d:%d.%m})", estimatedDurationInSecs=s["total"] * 60,
-        description=f"{engine.describe(s)}. {TALK_HARD if s['kind'] in engine.HARD else TALK}",
+        description=f"{engine.describe(s)}. {TALK_HARD if s['kind'] in engine.HARD else TALK}"
+                    + (f" {TALK_STRIDES}" if s.get("strides") else ""),
         workoutSegments=[WorkoutSegment(segmentOrder=1, sportType=sport, workoutSteps=steps)]).to_dict()
 
 

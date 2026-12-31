@@ -15,7 +15,8 @@
         <template x-if="tState.card.session">
             <div>
                 <div class="t-steps" x-text="tState.card.session.text"></div>
-                <div class="sub">Tętno do <b x-text="tState.card.session.hr_max"></b> <span x-text="['pace', 'accent'].includes(tState.card.session.kind) ? 'na szybszych odcinkach, reszta spokojnie.' : 'i swobodna rozmowa pełnymi zdaniami.'"></span>
+                <div class="sub">Tętno do <b x-text="tState.card.session.hr_max"></b> <span x-text="['pace', 'accent'].includes(tState.card.session.kind) ? 'na szybszych odcinkach, reszta spokojnie.' : 'i swobodna rozmowa pełnymi zdaniami. Gdy zegarek zgłosi wysokie tętno: minuta marszu zamiast coraz wolniejszego truchtu.'"></span>
+                    <span x-show="tState.card.session.strides">Przebieżki szybko, ale luźno, bez sprintu.</span>
                     <span x-show="!tState.card.session.weather" x-text="tWindow(tState.card.session.window)"></span></div>
                 <div class="t-wx" x-show="tState.card.session.weather" x-text="tWeather(tState.card.session)"></div>
             </div>
@@ -51,6 +52,16 @@
                     </template>
                 </div>
                 <a href="#" class="t-alarm" @click.prevent="tAlarm()">Ból w klatce, omdlenie, duszność, kołatanie serca</a>
+            </div>
+            <div x-show="tState.legs.ask">
+                <label>Czy przy bieganiu bolą nogi?</label>
+                <div class="n-seg">
+                    <template x-for="f in [['none','Nie'],['run','Tylko w biegu'],['walk','Także w chodzie']]" :key="f[0]">
+                        <button type="button" :class="{on: tState.answers.legs === f[0]}" :disabled="tBusy" x-text="f[1]"
+                                @click="tDay({legs: tState.answers.legs === f[0] ? null : f[0]})"></button>
+                    </template>
+                </div>
+                <small x-show="tLegs()" x-text="tLegs()"></small>
             </div>
             <div x-show="tState.card.planned">
                 <label for="t-min">Ile masz dziś czasu?</label>

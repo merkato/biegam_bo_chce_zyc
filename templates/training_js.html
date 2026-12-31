@@ -133,6 +133,11 @@ function trainingMixin() {
             const n = x => x.toLocaleString('pl', { minimumFractionDigits: 1, maximumFractionDigits: 2 });
             return `Stosunek obciążeń (7 dni do średniej z 28): ${n(l.ratio)} – ${note} (${n(l.low)}–${n(l.high)}).`;
         },
+        tLegs() {
+            const l = this.tState.legs;
+            return { trial: `Następne biegi do ${l.trial_max} min, bez przebieżek, aż jeden przejdzie bez bólu.`,
+                     stop: 'Biegi wstrzymane, dopóki nie zaznaczysz „Nie”.' }[l.state] || '';
+        },
         tDay(change) {
             const a = { feeling: this.tState.answers.feeling ?? null, minutes: this.tState.answers.minutes ?? null, ...change };
             return this.tRun(async () => { this.tApply(await this.nApi('/api/training/day', a)); this.tFillPrefs(); });

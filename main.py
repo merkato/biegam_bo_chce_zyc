@@ -587,12 +587,13 @@ class TrainingDayIn(_Body):
     """Odpowiedzi na karcie „Dziś”; null = brak odpowiedzi."""
     feeling: training_schema.Feeling | None
     minutes: int | None = Field(ge=0, le=600)
+    legs: training_schema.Legs | None = None        # pominięte (starsza karta) = bez zmian
 
 
 @app.post("/api/training/day")
 def training_day(body: TrainingDayIn, authorization: str = Header(None)):
     email = _user(authorization)
-    _nutrition(training.save_day, email, date.today(), body.feeling, body.minutes)
+    _nutrition(training.save_day, email, date.today(), body.model_dump(exclude_unset=True))
     return training.state(email, date.today())
 
 

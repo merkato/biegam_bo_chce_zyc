@@ -358,3 +358,45 @@ def test_schedule_validation():
             Week(days=ok + [bad])
     with pytest.raises(ValueError):
         Prefs(d8={"start": "15:00", "end": "07:00"})
+
+
+# --- przebieżki i nogi ---------------------------------------------------------------
+
+def test_strides_keep_total_time_and_leave_easy_part():
+    s = E.steady("easy", 39)
+    got = E.with_strides(s)
+    assert (got["total"], got["run_min"], got["strides"], got["easy"]) == (39, s["run_min"], 3, 27)
+    assert "3 × (20 s" in E.describe(got) and "przebieżkami" in got["name"] and "strides" not in s
+    assert E.with_strides(E.steady("easy", 26))["strides"] == 2             # krótszy bieg, mniej przebieżek
+    for other in (E.steady("easy", 24), E.ladder_session(4), E.walk(30), E.session("accent", E.Block(easy=30, reps=2, run=3, rest=2))):
+        assert E.with_strides(other) == other
+
+
+@pytest.mark.parametrize("answers, ran, state", [
+    ({}, [], "ok"), ({0: "none"}, [0], "ok"),
+    ({0: "run"}, [0], "trial"), ({0: "run"}, [0, 2], "trial"),              # następny bieg bez odpowiedzi
+    ({0: "run", 1: "none"}, [0], "trial"),                                  # „nie boli”, ale jeszcze bez biegu
+    ({0: "run", 2: "none"}, [0, 2], "ok"), ({0: "run", 3: "none"}, [0, 2], "ok"),
+    ({0: "walk"}, [0], "stop"), ({0: "walk", 1: "none"}, [0], "trial"), ({0: "none", 2: "walk"}, [0, 2], "stop"),
+    ({0: "walk", 5: "none"}, [0, 5], "ok"), ({9: "walk"}, [], "ok"),        # odpowiedź z przyszłości się nie liczy
+])
+def test_legs_state(answers, ran, state):
+    assert E.legs_state({day(n): a for n, a in answers.items()}, {day(n) for n in ran}, day(6)) == state
+
+
+def test_leg_pain_only_eases():
+    long, pace = E.steady("long", 78), {**E.session("pace", E.Block(easy=10, reps=2, run=8, rest=3)), "pace": 385}
+    assert E.for_legs(long, "ok") is long and E.for_legs(long, "stop") is None and E.for_legs(None, "trial") is None
+    assert (E.for_legs(long, "trial")["name"], E.for_legs(long, "trial")["total"]) == ("Spokojny bieg 40 min", 40) and E.for_legs(pace, "trial")["kind"] == "easy"
+    assert E.for_legs(E.steady("easy", 30), "trial")["total"] == 30
+    res = E.decide({**long, "window": None}, "free", [], legs="trial")
+    assert res["status"] == "train" and res["session"]["total"] == 40 and "próba po bólu nóg" in res["eased"][0]
+    assert E.decide(long, "free", [], legs="stop")["status"] == "rest"
+    assert E.decide(None, "d12", [], legs="stop")["session"] is None        # także bez dobrowolnego spaceru
+
+
+def test_week_does_not_grow_after_leg_pain():
+    minutes = lambda **kw: sum(s["total"] for s in E.plan_week(MON, MON, ctx("base", logs=runs(), **kw))["sessions"].values())
+    assert minutes(sore=True) < minutes()
+    plan = E.plan_week(MON, MON, ctx("base", logs=runs(), sore=True, ratio=.8))
+    assert "bolały nogi" in plan["why"]

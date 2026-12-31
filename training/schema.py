@@ -16,6 +16,7 @@ Clock = Annotated[str, Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")]
 Mode = Literal["pause", "return", "base", "build"]
 Shift = Literal["free", "d8", "d12", "night"]
 Feeling = Literal["good", "soso", "bad", "alarm"]
+Legs = Literal["none", "run", "walk"]                 # ból nóg: nie / tylko w biegu / także w chodzie
 
 
 # --- config.yaml ----------------------------------------------------------------
@@ -35,6 +36,25 @@ class Hr(_Model):
     watch_low_reserve: float
     watch_tolerance: int
     over_cap_s: int
+
+
+class Strides(_Model):
+    reps: int
+    run_s: int
+    rest_s: int
+    min_easy: int
+
+    @model_validator(mode="after")
+    def _check(self):
+        if (self.run_s + self.rest_s) % 60:
+            raise ValueError("Przebieżka z odpoczynkiem musi trwać pełne minuty.")
+        return self
+
+
+class LegRules(_Model):
+    trial_max: int
+    hold_days: int
+    ask_days: int
 
 
 class Base(_Model):
@@ -127,6 +147,8 @@ class Config(_Model):
     cooldown: int
     min_session: int
     done_share: float
+    strides: Strides
+    legs: LegRules
     base: Base
     build: Build
     race: Race

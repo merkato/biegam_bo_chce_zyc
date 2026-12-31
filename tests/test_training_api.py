@@ -224,3 +224,58 @@ def test_race_goal_road_and_race_day(tab):
     assert tab("prefs", prefs(mode="base", race=race(-5)))["race"] is None                # po starcie karta znika
     for bad in ({"pace_s": 60}, {"distance_km": 42.2}, {"name": ""}):
         tab("prefs", {**prefs(), "race": race(70, **bad)}, code=422)
+
+
+# --- przebieżki i ból nóg --------------------------------------------------------------
+
+def base_plan(tab, **sessions):
+    """Tryb Baza z regularnymi biegami i planem: d0 = dziś (minuty)."""
+    tab("settings", {"hr_cap": None, "hr_rest": 50, "hr_max": 180})
+    for i in range(1, 9):
+        activity(40, day=TODAY - timedelta(days=3 * i + 1), aid=100 + i)
+    tab("prefs", prefs(mode="base"))
+    tab("week", {"monday": str(MON), "week": FREE})
+    store.save_training("training_plans", EMAIL, str(MON), {
+        "v": engine.PLAN_VERSION, "monday": str(MON), "mode": "base", "light": False, "why": "Test",
+        "sessions": {str(TODAY + timedelta(days=int(k[1:]))): {**engine.steady("easy", m), "window": None}
+                     for k, m in sessions.items()}})
+
+
+def test_easy_run_gets_strides_unless_something_eases_it(tab):
+    base_plan(tab, d0=40)
+    card = tab("state")["card"]
+    assert card["status"] == "train" and card["session"]["strides"] == 3 and card["session"]["total"] == 40
+    assert card["session"]["hr_max"] == 147
+    assert tab("day", {"feeling": "soso", "minutes": None})["card"]["session"]["strides"] == 0
+    tab("day", {"feeling": None, "minutes": None})
+    assert tab("settings", {"hr_cap": 150, "hr_rest": 50, "hr_max": 180})["card"]["session"]["strides"] == 0   # limit od lekarza
+
+
+def test_strides_only_in_base_and_build(tab):
+    tab("prefs", prefs()); tab("week", {"monday": str(MON), "week": FREE})
+    assert all(d["session"]["strides"] == 0 for d in tab("state")["week"]["days"] if d["session"])
+
+
+def test_leg_pain_question_and_answers(tab):
+    base_plan(tab, d0=60)
+    say = lambda legs: tab("day", {"feeling": None, "minutes": None, "legs": legs})
+    say(None)
+    activity(40, day=TODAY - timedelta(days=2), aid=50)
+    assert tab("state")["legs"] == {"state": "ok", "trial_max": 40, "ask": True}
+    st = say("run")
+    assert st["legs"]["state"] == "trial" and st["card"]["session"]["total"] == 40 and st["card"]["session"]["strides"] == 0
+    assert tab("day", {"feeling": "good", "minutes": None})["answers"]["legs"] == "run"      # pominięte pole zostaje
+    st = say("walk")
+    assert st["card"]["status"] == "rest" and "lekarza" in st["card"]["why"] and st["garmin"]["runs"] == []
+    assert say("none")["card"]["session"]["total"] == 60                                     # odpowiedź poprawiona tego samego dnia
+    tab("day", {"feeling": None, "minutes": None, "legs": "boli"}, 422)
+
+
+def test_answer_after_run_does_not_change_finished_day(tab):
+    base_plan(tab, d0=60)
+    activity(60)
+    assert all(d["session"]["strides"] == 0 for d in tab("state")["week"]["days"] if d["date"] == str(TODAY))
+    for legs in ("none", "run", "walk"):
+        assert tab("day", {"feeling": None, "minutes": None, "legs": legs})["card"]["status"] == "done"
+    activity(20)                                                                             # przerwany z bólu
+    assert tab("state")["card"]["status"] == "active"

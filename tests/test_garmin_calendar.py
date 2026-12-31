@@ -347,3 +347,29 @@ def test_expired_garmin_login_on_write(cal):
 def test_calendar_needs_session(client):
     for path, body in (("send", {"key": "x"}), ("remove", {})):
         assert client.post(f"/api/training/calendar/{path}", json=body).status_code == 401
+
+
+def test_strides_have_no_heart_rate_alarm():
+    s = E.with_strides(E.steady("easy", 39))
+    got = steps(s)
+    assert [x["stepType"]["stepTypeKey"] for x in got] == ["warmup", "interval", "repeat", "cooldown"]
+    assert got[1]["targetValueTwo"] == 141 and got[2]["numberOfIterations"] == 3
+    assert [(x["endConditionValue"], x["targetType"]["workoutTargetTypeKey"]) for x in got[2]["workoutSteps"]] == \
+           [(20, "no.target"), (100, "no.target")]
+    secs = lambda x: x["endConditionValue"] if "workoutSteps" not in x else x["numberOfIterations"] * sum(map(secs, x["workoutSteps"]))
+    assert sum(map(secs, got)) == 39 * 60
+    assert [y["stepOrder"] for x in got for y in (x, *x.get("workoutSteps", []))] == [1, 2, 3, 4, 5, 6]
+    w = G.build(TODAY, s, 141, 141, 50, 180)
+    assert G.hr_top(w) == 141 and "Przebieżki" in w["description"] and "minuta marszu" in w["description"]
+
+
+def test_leg_pain_shortens_or_withdraws_sent_workouts(cal):
+    tab, garmin = cal
+    send(tab)
+    tab("day", {"feeling": None, "minutes": None, "legs": "run"})
+    g = view(tab)                                                    # 37 min mieści się w próbie, 50 już nie
+    assert [r["state"] for r in g["runs"]] == ["ok", "changed"]
+    send(tab)
+    assert_synced(tab, garmin, 37, 40)
+    g = tab("day", {"feeling": None, "minutes": None, "legs": "walk"})["garmin"]
+    assert g["runs"] == [] and len(g["remove"]) == 2

@@ -144,6 +144,10 @@ class _Data:
             self.prefs, self.logs, today, self.limits["hr_cap"], self.fit["kpi"].get("decoupling"))
         self.feeling = (self.days.get(today.isoformat()) or {}).get("feeling")
         self.yellow, self.notes = engine.signals(self.fit, self.feeling, today)
+        self.leg_answers = {date.fromisoformat(d): x["legs"] for d, x in self.days.items() if x.get("legs")}
+        self.run_days = {d for d, x in self.logs.items() if x.run > 0}
+        self.legs = engine.legs_state(self.leg_answers, self.run_days, today)
+        self.hard_ok = self.limits["hr_cap"] is None or self.prefs.accent_ok
         self._forecasts: dict[tuple, dict | None] = {}
         self.today_done = False
         self.today_session: dict | None = None     # dzisiejszy trening po złagodzeniu (ustawia `_today`)
@@ -162,7 +166,7 @@ class _Data:
         return {date.fromisoformat(d): s for p in self.plans.values() for d, s in p["sessions"].items()}
 
     def bad_days(self) -> set[date]:
-        return {date.fromisoformat(d) for d, x in self.days.items() if x.get("feeling") in ("bad", "alarm")}
+        return {date.fromisoformat(d) for d, x in self.days.items() if x.get("feeling") in ("bad", "alarm") or x.get("legs") in ("run", "walk")}
 
     def ladder(self) -> dict:
         return engine.ladder_state(self.sessions(), self.logs, self.bad_days(), self.today)
@@ -182,7 +186,18 @@ class _Data:
                               ratio=self.fit["load_ratio"],
                               yellow=len(self.yellow), light=light and self.mode in ("base", "build"),
                               light_weeks={date.fromisoformat(m) for m, p in self.plans.items() if p["light"]},
-                              hard_ok=self.limits["hr_cap"] is None or self.prefs.accent_ok)
+                              hard_ok=self.hard_ok,
+                              sore=any(a != "none" and (self.today - d).days <= config().legs.hold_days
+                                       for d, a in self.leg_answers.items()))
+
+    def dress(self, d: date, s: dict | None, slot: dict | None = None) -> dict | None:
+        """Dokłada przebieżki, gdy nic nie każe tego dnia zwolnić."""
+        rested = d != self.today or not (self.yellow or self.today_done)      # odbytego już nie zmieniamy
+        if (s is None or self.mode not in ("base", "build") or self.legs != "ok" or not self.hard_ok or not rested
+                or (slot and (slot["easy"] or slot["level"] != "ok"))
+                or engine.weeks_to_race(self.prefs.race, engine.monday(d)) == -1):
+            return s
+        return engine.with_strides(s)
 
 
 def _build(data: _Data) -> dict:
@@ -211,8 +226,11 @@ def replan(email: str, today: date, strict: bool = True) -> None:
 
 # --- karta „Dziś” ---------------------------------------------------------------------
 
-def save_day(email: str, today: date, feeling: str | None, minutes: int | None) -> None:
-    store.save_training("training_days", email, today.isoformat(), {"feeling": feeling, "minutes": minutes})
+def save_day(email: str, today: date, answers: dict) -> None:
+    """`answers`: feeling, minutes, legs; pominięte pole zostaje bez zmian."""
+    old = store.load_training("training_days", email, today.isoformat(), today.isoformat()).get(today.isoformat()) or {}
+    store.save_training("training_days", email, today.isoformat(), {**old, **answers})
+    feeling = answers.get("feeling")
     if feeling == "alarm":                      # wyjście z pauzy tylko ręcznie, w ustawieniach
         store.set_meta(email, PREFS_META, load_prefs(email).model_copy(update={"mode": "pause"}).model_dump(mode="json"))
 
@@ -299,7 +317,7 @@ def _show(data: _Data, d: date, s: dict | None, window: dict | None = None, slot
     if slot:                                       # koniec według treningu po złagodzeniu
         end = datetime.fromisoformat(f"{d}T{slot['from']}") + timedelta(minutes=s["total"])
         slot = {**slot, "to": f"{end:%H:%M}"}
-    return {**{k: s[k] for k in ("kind", "name", "total", "run_min", "step")}, "text": engine.describe(s),
+    return {**{k: s[k] for k in ("kind", "name", "total", "run_min", "step")}, "strides": s.get("strides", 0), "text": engine.describe(s),
             "hr_max": engine.hr_ceiling(s["kind"], data.limits["hr_cap"], data.fit["hr_rest"], data.fit["hr_max"]),
             "window": window, "dark": slot["dark"] if slot else _dark(d, window),
             "weather": {k: slot[k] for k in ("from", "to", "level", "notes", "text")} if slot else None}
@@ -319,6 +337,8 @@ def _today(data: _Data, plan: dict | None) -> dict:
     if data.prefs.race and data.prefs.race.date == d:
         race = data.prefs.race
         warnings = ["Sygnały zmęczenia: " + ", ".join(data.yellow) + ". Pobiegnij bez walki o czas albo odpuść."] if data.yellow else []
+        if data.legs == "stop":
+            warnings = ["Nogi bolą w chodzie: nie startuj. Będą następne biegi."]
         if data.feeling == "bad":
             warnings = ["Przy gorszym samopoczuciu, gorączce albo infekcji nie startuj. Będą następne biegi."]
         return {"status": "race", "session": None, "planned": None, "eased": [], "warnings": warnings, "short": None,
@@ -340,10 +360,13 @@ def _today(data: _Data, plan: dict | None) -> dict:
             changed = "Inna pora niż w planie: " + ("wtedy będzie lepsza pogoda." if when(slots[0][2]) == when(window)
                                                     else "planowana już minęła.")
         window = new_window
-    res = engine.decide(basis, kind, data.yellow, data.feeling,
-                        (data.days.get(d.isoformat()) or {}).get("minutes"), data.ladder()["step"])
     log = data.logs.get(d)
+    ran_today = bool(log and log.run > 0)           # wtedy odpowiedź o nogach dotyczy już następnego biegu
+    res = engine.decide(basis, kind, data.yellow, data.feeling, (data.days.get(d.isoformat()) or {}).get("minutes"),
+                        data.ladder()["step"], "ok" if ran_today else data.legs)
     done = engine.is_done(res["session"] or planned, log) if planned else ("done" if d in data.trained() else None)
+    if not done and ran_today and data.leg_answers.get(d) in ("run", "walk"):
+        done = "active"                            # przerwany z powodu bólu: dziś już nie wracamy do biegu
     if done:                                       # po treningu pogoda niczego już nie zmienia
         slot = None
     elif slot is None and res["status"] == "optional" and (free := _pick(_slots(data, d, res["session"]))):
@@ -356,6 +379,8 @@ def _today(data: _Data, plan: dict | None) -> dict:
     if res["indoor"]:
         slot = None
     data.today_done = bool(done)
+    if res["status"] == "train" and not res["indoor"]:
+        res["session"] = data.dress(d, res["session"], slot)
     data.today_session = res["session"] if res["status"] == "train" else None
     shown, warnings = _show(data, d, res["session"], window, slot), []
     if shown and slot:
@@ -415,8 +440,17 @@ def _brief(slot: dict) -> str:
 
 def _planned_view(data: _Data, d: date, s: dict | None) -> dict | None:
     """Trening z planu na przyszły dzień razem z prognozą (jeśli sięga tak daleko)."""
-    picked = _pick(_slots(data, d, s)) if s and d >= data.today else None
-    return _show(data, d, picked[1], picked[2], picked[0]) if picked else _show(data, d, s, s and s.get("window"))
+    s, slot, window = _ahead(data, d, s) if d >= data.today else (s, None, s and s.get("window"))
+    return _show(data, d, s, window, slot)
+
+
+def _ahead(data: _Data, d: date, s: dict | None) -> tuple[dict | None, dict | None, dict | None]:
+    """(trening, pogoda, okno) na dziś z planu albo przyszły dzień: po uwzględnieniu nóg, z przebieżkami."""
+    if d > data.today:
+        s = engine.for_legs(s, data.legs)
+    if picked := s and _pick(_slots(data, d, s)):
+        return data.dress(d, picked[1], picked[0]), picked[0], picked[2]
+    return data.dress(d, s), None, s and s.get("window")
 
 
 def _tomorrow(data: _Data, plan: dict | None) -> dict | None:
@@ -453,8 +487,7 @@ def _runs(data: _Data, plan: dict | None) -> list[tuple[date, dict, dict]]:
     options = [(data.today, data.today_session)]
     for day, s in sorted((plan or {"sessions": {}})["sessions"].items()):
         if (d := date.fromisoformat(day)) > data.today:
-            picked = _pick(_slots(data, d, s))
-            options.append((d, picked[1] if picked else s))
+            options.append((d, _ahead(data, d, s)[0]))
     top = lambda kind: engine.hr_ceiling(kind, data.limits["hr_cap"], data.fit["hr_rest"], data.fit["hr_max"])
     return [(d, garmin_calendar.build(d, s, top("easy"), top(s["kind"]), data.fit["hr_rest"], data.fit["hr_max"]), s)
             for d, s in options if s and s["kind"] != "walk"]
@@ -463,6 +496,15 @@ def _runs(data: _Data, plan: dict | None) -> list[tuple[date, dict, dict]]:
 def _done_days(data: _Data) -> set[date]:
     """Dni z wykonanym treningiem. Dziś liczy się dopiero, gdy karta uzna trening za zrobiony."""
     return {d for d in data.trained() if d != data.today} | ({data.today} if data.today_done else set())
+
+
+def _legs_view(data: _Data) -> dict:
+    """Czy pytać o nogi: po biegu bez odpowiedzi, przy dzisiejszej odpowiedzi i dopóki ból nie minął."""
+    last = max(data.run_days, default=None)
+    waiting = last is not None and (data.today - last).days <= config().legs.ask_days \
+        and max(data.leg_answers, default=date.min) < last
+    return {"state": data.legs, "trial_max": config().legs.trial_max,
+            "ask": data.mode != "pause" and (waiting or data.legs != "ok" or data.today in data.leg_answers)}
 
 
 def _garmin_view(data: _Data, plan: dict | None) -> dict:
@@ -506,7 +548,7 @@ def state(email: str, today: date) -> dict:
         "prefs": data.prefs.model_dump(mode="json"),
         "mode": {"chosen": data.prefs.mode, "effective": data.mode, "note": data.mode_note, "suggest": suggest},
         "ladder": {**ladder, "steps": len(config().ladder)} if data.mode == "return" else None,
-        "answers": data.days.get(today.isoformat()) or {"feeling": None, "minutes": None},
+        "answers": data.days.get(today.isoformat()) or {"feeling": None, "minutes": None}, "legs": _legs_view(data),
         "card": card, "garmin": _garmin_view(data, plan), "race": _race_view(data, plan), "tomorrow": _tomorrow(data, plan),
         "week": {"monday": key, "why": plan["why"] if plan else None, "days": _week_view(data, plan),
                  "load": {"ratio": data.fit["load_ratio"], "low": config().base.ratio_low, "high": config().base.ratio_high}},
